@@ -1,0 +1,115 @@
+@layer components {
+  .portal {
+    @apply grid min-h-dvh grid-cols-[minmax(0,1fr)] bg-background text-main;
+  }
+  .portal-sidebar {
+    @apply hidden;
+  }
+  .portal-workspace {
+    @apply min-w-0;
+  }
+  .portal-header {
+    @apply flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2 sm:px-5;
+  }
+  .portal-breadcrumb {
+    @apply flex min-w-0 items-center gap-2 text-small font-semibold;
+  }
+  .portal-header-actions {
+    @apply flex min-w-0 flex-wrap items-center gap-1 sm:gap-2;
+  }
+  .portal-header .language {
+    @apply shrink-0;
+  }
+  .portal-header .language > svg:first-child {
+    @apply hidden sm:block;
+  }
+  .portal-header .portal-desktop-toggle {
+    display: none;
+  }
+  .portal-search-trigger span,
+  .portal-account > span:not(.mh-avatar),
+  .portal-account > svg {
+    @apply hidden;
+  }
+  .portal-notification-trigger {
+    @apply relative;
+  }
+  .portal-notification-trigger span {
+    @apply absolute -top-1 -right-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-interactive px-1 text-[0.625rem] font-bold text-white;
+  }
+  .portal-content {
+    @apply mx-auto w-full max-w-[100rem] min-w-0 px-3 py-5 sm:px-5 lg:px-7;
+  }
+  .portal-content:focus {
+    outline: none;
+  }
+  .portal-brand {
+    @apply grid min-h-11 content-center gap-0.5 rounded-md px-2 py-2;
+  }
+  .portal-brand > span:last-child:not(.brand-lockup) {
+    @apply ps-9 text-caption text-muted;
+  }
+  .portal-navigation {
+    @apply mt-3 grid gap-4;
+  }
+  .portal-nav-group ul {
+    @apply grid gap-0.5;
+  }
+  .portal-group-label {
+    @apply px-2 pb-1 text-caption font-bold uppercase tracking-wide text-muted;
+  }
+  .portal-nav-item {
+    @apply flex min-h-11 min-w-0 items-center gap-2.5 rounded-md px-2 text-small font-semibold text-muted hover:bg-light-teal hover:text-dark-teal;
+    overflow-wrap: anywhere;
+  }
+  .portal-nav-item > svg {
+    @apply shrink-0;
+  }
+  .portal-nav-item[aria-current='page'] {
+    @apply bg-selected text-dark-teal;
+  }
+  .portal-nav-item[aria-current='page'] > span {
+    @apply underline underline-offset-3;
+  }
+  .portal-search-results {
+    @apply grid border-b border-border pb-1;
+  }
+  @media (min-width: 48rem) {
+    .portal-header {
+      @apply px-6;
+    }
+    .portal-search-trigger span {
+      @apply inline;
+    }
+  }
+  @media (min-width: 64rem) {
+    .portal {
+      grid-template-columns: 15rem minmax(0, 1fr);
+    }
+    .portal[data-collapsed='true'] {
+      grid-template-columns: 4.25rem minmax(0, 1fr);
+    }
+    .portal-sidebar {
+      @apply sticky top-0 block h-dvh overflow-auto border-r border-border bg-surface p-3;
+    }
+    .portal-header .portal-desktop-toggle {
+      display: inline-flex;
+    }
+    .portal-header .portal-mobile-toggle {
+      display: none;
+    }
+    .portal[data-collapsed='true'] .portal-sidebar .portal-brand,
+    .portal[data-collapsed='true'] .portal-sidebar .portal-nav-item {
+      @apply justify-center px-1;
+    }
+    .portal[data-collapsed='true']
+      .portal-sidebar
+      .portal-nav-item[aria-current='page'] {
+      box-shadow: inset 3px 0 var(--color-interactive);
+    }
+    .portal-account > span:not(.mh-avatar),
+    .portal-account > svg {
+      @apply inline;
+    }
+  }
+}

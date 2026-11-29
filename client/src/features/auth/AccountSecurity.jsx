@@ -1,0 +1,249 @@
+import { lazy, Suspense, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '../../components/Button.jsx';
+import { PasswordInput } from '../../components/forms/Fields.jsx';
+import { securityRead, securityWrite } from './login-api.js';
+import { useSession } from './SessionProvider.jsx';
+import { credentialSchemas } from './validation.js';
+
+const ContactSecurity = import.meta.env.DEV
+  ? lazy(() =>
+      import('./ContactSecurity.jsx').then(({ ContactSecurity }) => ({
+        default: ContactSecurity,
+      })),
+    )
+  : null;
+
+export function AccountSecurity({ heading = true }) {
+  const { t, i18n } = useTranslation();
+  const { user, endRevokedSession } = useSession();
+  const [action, setAction] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [records, setRecords] = useState();
+  const [sessions, setSessions] = useState();
+  const [selected, setSelected] = useState();
+  const date = new Intl.DateTimeFormat(
+    i18n.language === 'fil' ? 'fil-PH' : 'en-PH',
+    {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Asia/Manila',
+    },
+  );
+  async function run(work) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await work();
+    } catch (failure) {
+      setError(
+        failure.status === 429
+          ? 'recoveryLive.rate'
+          : 'recoveryLive.securityError',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  function submit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    form.reset();
+    const password = data.get('newPassword');
+    if (
+      action === 'password' &&
+      !credentialSchemas.reset.safeParse({
+        password,
+        confirmation: data.get('confirmation'),
+      }).success
+    ) {
+      setError('recoveryLive.password');
+      return;
+    }
+    void run(async () => {
+      await securityWrite('/' + action, {
+        currentPassword: data.get('currentPassword'),
+        confirmed: true,
+        ...(action === 'password' && { newPassword: password }),
+        ...(user.role !== 'PATIENT' &&
+          !user.localPasswordOnly && { code: data.get('totp') }),
+      });
+      endRevokedSession();
+    });
+  }
+  return (
+    <section className="space-y-4">
+      {heading && <h2>{t('recoveryLive.accountSecurity')}</h2>}
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy} onClick={() => setAction('password')}>
+          {t('recoveryLive.changePassword')}
+        </Button>
+        <Button disabled={busy} onClick={() => setAction('sign-out-all')}>
+          {t('recoveryLive.signOutAll')}
+        </Button>
+        <Button
+          disabled={busy}
+          onClick={() =>
+            void run(async () => setSessions(await securityRead('/sessions')))
+          }
+        >
+          {t('recoveryLive.sessions')}
+        </Button>
+        <Button
+          disabled={busy}
+          onClick={() =>
+            void run(async () => setRecords(await securityRead('/activity')))
+          }
+        >
+          {t('recoveryLive.activity')}
+        </Button>
+      </div>
+      {action && (
+        <form key={action} className="grid max-w-md gap-3" onSubmit={submit}>
+          <h3>
+            {t(
+              action === 'password'
+                ? 'recoveryLive.changePassword'
+                : 'recoveryLive.signOutAll',
+            )}
+          </h3>
+          <PasswordInput
+            name="currentPassword"
+            autoComplete="current-password"
+            label={t('recoveryLive.currentPassword')}
+            required
+          />
+          {action === 'password' && (
+            <>
+              <PasswordInput
+                name="newPassword"
+                autoComplete="new-password"
+                label={t('auth.newPassword')}
+                required
+              />
+              <PasswordInput
+                name="confirmation"
+                autoComplete="new-password"
+                label={t('auth.confirmPassword')}
+                required
+              />
+            </>
+          )}
+          {user.role !== 'PATIENT' && !user.localPasswordOnly && (
+            <label className="grid gap-1">
+              {t('staffAuth.code')}
+              <input
+                className="rounded-md border p-2"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                name="totp"
+                autoComplete="one-time-code"
+                required
+              />
+            </label>
+          )}
+          <label className="flex gap-2">
+            <input required type="checkbox" />
+            {t('recoveryLive.confirmAll')}
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} type="submit">
+              {t('staffAuth.save')}
+            </Button>
+            <Button disabled={busy} onClick={() => setAction('')}>
+              {t('staffAuth.cancel')}
+            </Button>
+          </div>
+        </form>
+      )}
+      {sessions && (
+        <section className="space-y-2">
+          <h3>{t('recoveryLive.sessions')}</h3>
+          {sessions.length === 0 && <p>{t('recoveryLive.none')}</p>}
+          <ul className="grid gap-3">
+            {sessions.map((item) => (
+              <li key={item.reference}>
+                <p>
+                  {t(
+                    item.current
+                      ? 'recoveryLive.current'
+                      : 'recoveryLive.other',
+                  )}
+                </p>
+                <p>
+                  {t('recoveryLive.created', {
+                    date: date.format(item.createdAt),
+                  })}
+                </p>
+                <p>
+                  {t('recoveryLive.lastActive', {
+                    date: date.format(item.lastActivityAt),
+                  })}
+                </p>
+                <p>
+                  {t('recoveryLive.expiresAt', {
+                    date: date.format(item.expiresAt),
+                  })}
+                </p>
+                {selected === item.reference ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          const result = await securityWrite(
+                            '/sessions/revoke',
+                            { reference: selected, confirmed: true },
+                          );
+                          setSelected(undefined);
+                          if (result.current) endRevokedSession();
+                          else setSessions(await securityRead('/sessions'));
+                        })
+                      }
+                    >
+                      {t('recoveryLive.confirmRevoke')}
+                    </Button>
+                    <Button onClick={() => setSelected(undefined)}>
+                      {t('staffAuth.cancel')}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    disabled={busy}
+                    onClick={() => setSelected(item.reference)}
+                  >
+                    {t('staffAuth.revoke')}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {records && (
+        <section className="space-y-2">
+          <h3>{t('recoveryLive.activity')}</h3>
+          {records.length === 0 && <p>{t('recoveryLive.none')}</p>}
+          <ul>
+            {records.map((item, index) => (
+              <li key={item.occurredAt + item.eventType + index}>
+                {t('recoveryLive.events.' + item.eventType)} ·{' '}
+                {date.format(new Date(item.occurredAt))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {import.meta.env.DEV && user.role === 'PATIENT' && (
+        <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
+          <ContactSecurity />
+        </Suspense>
+      )}
+      {error && <p role="alert">{t(error)}</p>}
+    </section>
+  );
+}

@@ -1,0 +1,36 @@
+.mh-calendar {
+  --rdp-accent-color: var(--color-interactive);
+  --rdp-accent-background-color: var(--color-light-teal);
+  --rdp-day-width: clamp(1.75rem, 10vw, 2.75rem);
+  --rdp-day-height: 2.75rem;
+  --rdp-day_button-width: var(--rdp-day-width);
+  --rdp-day_button-height: var(--rdp-day-height);
+  --rdp-nav_button-width: 2.75rem;
+  --rdp-nav_button-height: 2.75rem;
+  max-width: 100%;
+  font-size: var(--text-small);
+}
+
+.mh-calendar .rdp-months,
+.mh-calendar .rdp-month {
+  max-width: 100%;
+}
+
+.mh-calendar .rdp-day_button {
+  border-radius: var(--radius-md);
+}
+
+.mh-calendar .rdp-day_button:hover:not(:disabled),
+.mh-calendar .rdp-selected .rdp-day_button {
+  background: var(--color-selected);
+}
+
+.mh-calendar .rdp-dropdown_root:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.mh-calendar-available .rdp-day_button {
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+}

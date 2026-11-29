@@ -1,0 +1,66 @@
+{
+  "title": "Brand foundation preview",
+  "intro": "Review the approved Manito Health identity, archived concepts, and visual tokens.",
+  "conceptsTitle": "Logo concepts",
+  "concepts": [
+    [
+      "A · Shared care",
+      "Official application logo. A heart holds two people and a central healthcare cross in negative space."
+    ],
+    [
+      "B · Neighbors",
+      "Archived alternative. Angular shoulders frame a cross. The smaller heads are less clear at favicon size."
+    ],
+    [
+      "C · Common ground",
+      "Archived alternative. Paired curves suggest people gathering. The wider interior details work best at larger sizes."
+    ]
+  ],
+  "variantsTitle": "Logo variants",
+  "variants": [
+    "Primary symbol",
+    "Horizontal lockup",
+    "Stacked lockup",
+    "Compact symbol",
+    "Monochrome dark",
+    "Monochrome white"
+  ],
+  "svg": "Download SVG",
+  "palette": "Color palette",
+  "colors": [
+    "Primary",
+    "Interactive",
+    "Dark teal",
+    "Light teal",
+    "Background",
+    "Surface",
+    "Primary text",
+    "Secondary text",
+    "Border",
+    "Success",
+    "Warning",
+    "Error",
+    "Information"
+  ],
+  "type": "Typography",
+  "types": [
+    "Display heading",
+    "Page heading",
+    "Section heading",
+    "Card heading",
+    "Body copy",
+    "Small body and form labels",
+    "Caption and helper text"
+  ],
+  "weights": ["400 Regular", "500 Medium", "600 Semibold", "700 Bold"],
+  "spacing": "Spacing",
+  "radius": "Border radius",
+  "full": "Full",
+  "elevation": "Elevation",
+  "shadows": ["Flat", "Card", "Raised", "Dropdown", "Dialog", "Overlay"],
+  "icons": "Interface icons",
+  "access": "Keyboard, status, and motion",
+  "accessHelp": "Use Tab to inspect focus and the arrow keys to change the dropdown. The entrance sample follows your device’s reduced-motion preference.",
+  "motion": "Toggle entrance example",
+  "motionSample": "Entrance sample"
+}

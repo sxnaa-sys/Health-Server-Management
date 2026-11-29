@@ -1,0 +1,71 @@
+{
+  "title": "Paunang tingin sa biswal na tatak",
+  "intro": "Suriin ang aprubadong tatak ng Manito Health, mga nakaarkibong konsepto, at mga pamantayan sa biswal na disenyo.",
+  "conceptsTitle": "Mga konsepto ng logo",
+  "concepts": [
+    [
+      "A · Sama-samang pag-aaruga",
+      "Opisyal na logo ng aplikasyon. Makikita sa loob ng puso ang dalawang tao at ang krus na sumasagisag sa kalusugan."
+    ],
+    [
+      "B · Magkakapitbahay",
+      "Nakaarkibong alternatibo. Binabalangkas ng mga sulok ang krus. Mas mahirap makita ang maliliit na ulo bilang icon ng tab."
+    ],
+    [
+      "C · Pagtitipon",
+      "Nakaarkibong alternatibo. Sumasagisag sa pagtitipon ang magkatambal na kurba. Mas malinaw ang mga detalye sa mas malaking sukat."
+    ]
+  ],
+  "variantsTitle": "Mga anyo ng logo",
+  "variants": [
+    "Pangunahing simbolo",
+    "Pahalang na logo",
+    "Patayong logo",
+    "Maliit na simbolo",
+    "Madilim na iisang kulay",
+    "Puting iisang kulay"
+  ],
+  "svg": "I-download ang SVG",
+  "palette": "Mga kulay",
+  "colors": [
+    "Pangunahin",
+    "Para sa mga kontrol",
+    "Madilim na luntiang-asul",
+    "Mapusyaw na luntiang-asul",
+    "Likuran",
+    "Ibabaw",
+    "Pangunahing teksto",
+    "Pangalawang teksto",
+    "Guhit sa gilid",
+    "Tagumpay",
+    "Babala",
+    "Error",
+    "Impormasyon"
+  ],
+  "type": "Mga istilo ng titik",
+  "types": [
+    "Malaking pamagat",
+    "Pamagat ng pahina",
+    "Pamagat ng seksiyon",
+    "Pamagat ng kard",
+    "Karaniwang teksto",
+    "Maliit na teksto at mga label",
+    "Kapsiyon at gabay"
+  ],
+  "weights": [
+    "400 Karaniwan",
+    "500 Katamtaman",
+    "600 Bahagyang makapal",
+    "700 Makapal"
+  ],
+  "spacing": "Mga agwat",
+  "radius": "Pagkabilog ng sulok",
+  "full": "Buong bilog",
+  "elevation": "Mga anino",
+  "shadows": ["Patag", "Kard", "Nakaangat", "Dropdown", "Dialog", "Pantakip"],
+  "icons": "Mga icon ng interface",
+  "access": "Keyboard, kalagayan, at galaw",
+  "accessHelp": "Gamitin ang Tab para makita ang nakapokus na kontrol at ang mga arrow key para magpalit ng wika. Sinusunod ng halimbawa ang setting ng iyong device para sa pagbawas ng galaw.",
+  "motion": "I-on o i-off ang halimbawang galaw",
+  "motionSample": "Halimbawa ng paglitaw"
+}

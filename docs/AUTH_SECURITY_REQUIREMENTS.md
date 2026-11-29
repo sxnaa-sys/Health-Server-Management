@@ -1,0 +1,7 @@
+# Authentication security requirements
+
+Production account services, password hashing, secure sessions, verification, authorization and persistence belong to Phase 3. The browser never logs credentials or sends them to a server in this phase. Account and role displays provide no authority. Phase 3 must enforce account status and role on the backend, validate identifiers, avoid account enumeration, and provision staff roles through authorized processes. Apply rate limits to login, OTP requests, resends, verification and recovery. Protect sessions through secure cookies, CSRF controls where applicable, rotation and revocation.
+
+The approved preview password policy is 12–128 Unicode code points with passphrases and no character-category requirements. Login requires only a nonempty password. Creation and reset enforce minimum length and exact confirmation. No normalization or trimming is applied to entered passwords. Review the 12-character application decision before deployment. NIST SP 800-63B-4 specifies 15 characters for single-factor passwords. [NIST password guidance](https://pages.nist.gov/800-63-4/sp800-63b/authenticators/)
+
+The recovery backend must use a previously verified contact method, secure single-use expiring challenges, generic responses, secure updates, and session revocation after credential changes. Confirm consent, retention, reviewed privacy and terms, and operational safeguards before collecting personal information.

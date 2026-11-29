@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 66">
+  <path fill="#0f766e" fill-rule="evenodd" d="M32 57C26 52 5 38 5 23A15 15 0 0 1 32 14 15 15 0 0 1 59 23C59 38 38 52 32 57ZM28 24H36V31H43V39H36V46H28V39H21V31H28ZM20 17A4 4 0 1 0 20 25 4 4 0 0 0 20 17ZM44 17A4 4 0 1 0 44 25 4 4 0 0 0 44 17Z"/>
+  <g font-family="Plus Jakarta Sans, Arial, sans-serif" fill="#0f172a">
+    <text x="76" y="32" font-size="24" font-weight="700">Manito Health</text>
+    <text x="77" y="51" font-size="13" font-weight="500">Rural Health Unit</text>
+  </g>
+</svg>

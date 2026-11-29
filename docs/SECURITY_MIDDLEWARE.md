@@ -1,0 +1,9 @@
+# Authentication security middleware
+
+Auth responses are no-store, use server-generated request IDs and preserve the existing `ok` response contract. Helmet controls CSP, frame embedding, MIME sniffing, referrer and production HSTS. Permissions-Policy disables camera, microphone and geolocation. Production HTTPS and a narrowly trusted proxy require deployment-specific approval. The API keeps its 16 KB JSON body limit.
+
+Auth CORS accepts the configured exact origin and approved preflight headers and methods. Session-bound synchronizer tokens are randomly generated and sent in `X-CSRF-Token` on future writes. Missing, invalid and cross-session tokens are refused. Token issuance is an internal function. Session regeneration discards the former token. Public browsing creates no session. Future auth writes must apply strict Zod body, path and query schemas and build allowlisted MongoDB operations.
+
+Rate counters use separate keyed normalized account and IP buckets. Provisional defaults are 8 account and 45 IP requests per 15-minute scope window. The first over-limit request gets a two-second retry window that grows to five minutes, capped at the window end. Repeated blocked requests do not extend the active delay. Failures use generic responses and 429 with Retry-After, avoiding account enumeration. Verify imposes separate limits across challenge resends as well.
+
+Audit records accept server-generated IDs and timestamps and allowlisted event types, reasons and metadata. Successful session issuance and OTP consumption and failed codes record applicable audit events. If a critical audit write fails, the service propagates failure and does not return success. Later workflows must define transactional boundaries, restricted database permissions, retention and alerts. Application-level append operations do not establish tamper resistance.

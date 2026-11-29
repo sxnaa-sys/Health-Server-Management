@@ -1,0 +1,160 @@
+@layer components {
+  .admin-stack {
+    @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:gap-5;
+  }
+  .admin-page-header,
+  .admin-dashboard-controls,
+  .admin-section-heading {
+    @apply flex min-w-0 flex-wrap items-start justify-between gap-2;
+  }
+  .admin-page-header h1 {
+    @apply text-page font-bold tracking-tight;
+  }
+  .admin-page-header p,
+  .admin-section-heading p {
+    @apply mt-1 text-small text-muted;
+  }
+  .admin-panel {
+    @apply min-w-0 rounded-lg border border-border bg-surface p-3.5 shadow-card sm:p-4;
+  }
+  .admin-panel h2,
+  .admin-quick > h2 {
+    @apply text-card font-bold;
+  }
+  .admin-stat-grid {
+    @apply grid grid-cols-1 gap-2.5 lm:grid-cols-2 md:grid-cols-3;
+  }
+  .admin-stat {
+    @apply flex min-h-33 flex-col items-start gap-1;
+  }
+  .admin-stat-heading {
+    @apply flex w-full items-start justify-between gap-1;
+  }
+  .admin-stat-heading h2 {
+    @apply pt-1 text-small font-semibold text-muted;
+  }
+  .admin-stat-icon {
+    @apply inline-grid size-9 shrink-0 place-items-center rounded-md bg-light-teal text-interactive;
+  }
+  .admin-stat-value {
+    @apply text-page font-bold tracking-tight tabular-nums;
+  }
+  .admin-stat p {
+    @apply text-caption font-medium text-muted;
+  }
+  .admin-date {
+    @apply grid min-w-0 gap-1;
+  }
+  .admin-date-options {
+    @apply flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface p-1;
+  }
+  .admin-period {
+    @apply px-1;
+  }
+  .admin-scenario {
+    @apply flex max-w-full flex-wrap items-center gap-2 text-small font-semibold text-muted;
+  }
+  .admin-scenario select {
+    @apply w-auto max-w-full text-small;
+  }
+  .admin-charts-grid {
+    @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)];
+  }
+  .admin-chart {
+    @apply grid grid-cols-[minmax(0,1fr)] content-start gap-2.5;
+  }
+  .admin-plot,
+  .admin-donut {
+    /* Keep the previous SVG size inside the panel until ResizeObserver runs. */
+    overflow: clip;
+  }
+  .admin-plot {
+    @apply h-53 w-full min-w-0;
+  }
+  .admin-donut {
+    @apply relative mx-auto h-37 w-full min-w-0;
+  }
+  .admin-donut-total {
+    @apply pointer-events-none absolute inset-0 grid content-center justify-items-center text-center text-caption text-muted;
+  }
+  .admin-donut-total strong {
+    @apply text-section leading-7 font-bold text-main tabular-nums;
+  }
+  .admin-donut-legend {
+    @apply grid grid-cols-1 gap-x-4 gap-y-1 text-small sm:grid-cols-2;
+  }
+  .admin-donut-legend li {
+    @apply flex min-w-0 flex-wrap items-center justify-between gap-x-1;
+  }
+  .admin-legend-dot {
+    @apply inline-block size-2.5 shrink-0 rounded-sm;
+  }
+  .admin-chart-summary {
+    @apply text-small text-muted;
+  }
+  .admin-chart-summary summary {
+    @apply cursor-pointer py-1 font-semibold text-interactive;
+  }
+  .admin-chart-summary table {
+    @apply w-full table-fixed text-start text-small;
+    overflow-wrap: anywhere;
+  }
+  .admin-chart-summary :is(th, td) {
+    @apply border-b border-border py-1 pe-2 text-start;
+  }
+  .admin-quick {
+    @apply grid gap-2;
+  }
+  .admin-quick-grid {
+    @apply grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4;
+  }
+  .admin-quick-link {
+    @apply flex min-h-18 items-center gap-2 hover:border-interactive;
+  }
+  .admin-quick-link strong {
+    @apply block text-small font-bold;
+  }
+  .admin-quick-link small {
+    @apply block text-caption text-muted;
+  }
+  .admin-quick-link > svg {
+    @apply ms-auto shrink-0 text-muted;
+  }
+  .admin-recent .admin-section-heading {
+    @apply mb-2;
+  }
+  .admin-detail-list {
+    @apply grid gap-2;
+  }
+  .admin-detail-list > div {
+    @apply flex flex-wrap justify-between gap-x-2 border-b border-border py-2 text-small;
+  }
+  .admin-detail-list dt {
+    @apply font-semibold text-muted;
+  }
+  .admin-detail-list dd {
+    @apply min-w-0 font-semibold;
+    overflow-wrap: anywhere;
+  }
+  .admin-notification-toolbar {
+    @apply flex flex-wrap items-end gap-2;
+  }
+  .admin-notification-list {
+    @apply grid gap-2;
+  }
+  .admin-notification-list li {
+    @apply flex min-w-0 items-start gap-2 rounded-md border border-border p-2.5;
+  }
+  .admin-notification-list p,
+  .admin-notification-list time {
+    @apply text-small text-muted;
+  }
+  .admin-report-totals {
+    @apply grid gap-3 md:grid-cols-3;
+  }
+  @media (min-width: 96rem) {
+    .admin-stat-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+}

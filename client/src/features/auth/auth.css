@@ -1,0 +1,79 @@
+@reference "../../styles/global.css";
+
+@layer components {
+  .auth-layout {
+    @apply grid min-h-dvh bg-surface lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)];
+  }
+  .auth-photo-panel {
+    @apply relative hidden bg-light-teal lg:block;
+  }
+  .auth-photo-panel .public-hero-photo {
+    @apply sticky top-0 h-dvh min-h-0;
+  }
+  .auth-photo-panel .auth-photo-caption {
+    @apply fixed bottom-0 bg-dark-teal px-8 py-5 text-white xl:px-12;
+    width: 44%;
+  }
+  .auth-photo-caption p {
+    @apply text-section font-bold;
+  }
+  .auth-photo-caption span {
+    @apply text-small;
+  }
+  .auth-main {
+    @apply mx-auto w-full min-w-0 max-w-3xl px-4 pb-10 sm:px-8 lg:px-12;
+  }
+  .auth-main:focus {
+    outline: none;
+  }
+  .auth-header {
+    @apply mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-border py-3;
+  }
+  .auth-header .preview-link {
+    @apply gap-2;
+  }
+  .auth-form-card {
+    @apply grid min-w-0 gap-4;
+  }
+  .auth-form-card h1 {
+    @apply text-page font-bold tracking-tight;
+  }
+  .auth-fields {
+    @apply grid min-w-0 gap-4;
+  }
+  .auth-fields:disabled {
+    @apply text-muted;
+  }
+  .auth-fields .mh-form-section {
+    @apply gap-4;
+  }
+  .auth-two {
+    @apply grid min-w-0 gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))];
+  }
+  .auth-step {
+    @apply grid gap-2 rounded-lg border border-border bg-background p-3;
+  }
+  .auth-step progress {
+    @apply h-2 w-full accent-interactive;
+  }
+  .auth-legal {
+    @apply grid gap-4 text-body text-muted;
+  }
+  .auth-legal h2 {
+    @apply font-bold text-main;
+  }
+  .auth-review {
+    @apply grid gap-3;
+  }
+  .auth-review li {
+    @apply flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3;
+  }
+  .auth-review p {
+    @apply break-words;
+    overflow-wrap: anywhere;
+  }
+  .auth-otp .mh-control {
+    @apply font-bold tabular-nums;
+    letter-spacing: 0.45em;
+  }
+}

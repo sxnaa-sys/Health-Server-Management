@@ -1,0 +1,44 @@
+[
+  {
+    "id": "fixture-province-a",
+    "label": "demoProvince",
+    "cities": [
+      {
+        "id": "fixture-town-a",
+        "label": "demoTown",
+        "barangays": [
+          {
+            "id": "fixture-village-a",
+            "label": "demoBarangay"
+          }
+        ]
+      },
+      {
+        "id": "fixture-town-b",
+        "label": "demoTownB",
+        "barangays": [
+          {
+            "id": "fixture-village-b",
+            "label": "demoBarangayB"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "fixture-independent",
+    "label": "demoIndependent",
+    "cities": [
+      {
+        "id": "fixture-city",
+        "label": "demoCity",
+        "barangays": [
+          {
+            "id": "fixture-village-c",
+            "label": "demoBarangayC"
+          }
+        ]
+      }
+    ]
+  }
+]

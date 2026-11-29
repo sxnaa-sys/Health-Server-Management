@@ -1,0 +1,205 @@
+@reference "../../styles/global.css";
+
+@layer components {
+  .patient-layout {
+    @apply min-h-dvh bg-background text-main;
+    overflow-wrap: anywhere;
+  }
+  .patient-header {
+    @apply border-b border-border bg-surface;
+  }
+  .patient-header-inner {
+    @apply mx-auto flex max-w-[87rem] flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6;
+  }
+  .patient-header-actions {
+    @apply flex max-w-full items-center gap-1 sm:gap-2;
+  }
+  .patient-header-actions .language > svg:first-child,
+  .patient-account > span:not(.mh-avatar) {
+    @apply hidden sm:inline;
+  }
+  .patient-desktop {
+    @apply hidden;
+  }
+  .patient-main {
+    @apply mx-auto max-w-[79rem] gap-5 px-3 pt-4 sm:px-6 sm:pt-6;
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+  .patient-main > div.mh-stack {
+    @apply gap-5;
+  }
+  .patient-live-content {
+    @apply flex min-w-0 flex-col gap-6 sm:gap-8;
+  }
+  .patient-live-content:focus {
+    outline: none;
+  }
+  .patient-live-content h1 {
+    overflow-wrap: break-word;
+  }
+  .patient-welcome {
+    @apply flex flex-wrap items-center justify-between gap-5 rounded-lg border border-border bg-light-teal p-4 text-dark-teal sm:p-6 lg:p-8;
+  }
+  .patient-welcome > div:first-child {
+    flex: 1 1 20rem;
+  }
+  .patient-welcome-action {
+    @apply grid min-w-0 gap-2;
+  }
+  .patient-dashboard-section {
+    @apply grid gap-3;
+  }
+  .patient-dashboard-shortcuts {
+    @apply grid gap-3 sm:grid-cols-2 lg:grid-cols-4;
+  }
+  .patient-shortcut-card {
+    @apply h-full p-0;
+  }
+  .patient-shortcut-link {
+    @apply grid h-full content-start gap-2 rounded-lg p-4;
+  }
+  .patient-shortcut-link:hover {
+    @apply bg-light-teal;
+  }
+  .patient-shortcut-link:focus-visible {
+    @apply outline-2 outline-offset-2 outline-interactive;
+  }
+  .patient-shortcut-heading {
+    @apply grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 font-bold text-dark-teal;
+  }
+  .patient-context {
+    @apply flex flex-wrap items-end gap-3 rounded-lg border border-border bg-surface p-3 sm:p-4;
+  }
+  .patient-context > div {
+    @apply mr-auto flex-1;
+    min-width: min(100%, 15rem);
+  }
+  .patient-filter {
+    @apply grid min-w-0 max-w-full gap-1 text-small font-semibold;
+  }
+  .patient-filter select {
+    @apply max-w-full;
+  }
+  .patient-bottom {
+    @apply fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-border bg-surface;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .patient-bottom a,
+  .patient-desktop a {
+    @apply flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-md px-1 text-center text-small font-semibold text-muted;
+  }
+  .patient-bottom a {
+    @apply min-h-16 flex-col whitespace-nowrap;
+    font-size: clamp(0.69rem, 3.3vw, 0.875rem);
+    letter-spacing: -0.012em;
+    overflow-wrap: normal;
+  }
+  .patient-bottom a[aria-current='page'],
+  .patient-desktop a[aria-current='page'] {
+    @apply bg-light-teal text-dark-teal underline underline-offset-3;
+  }
+  .patient-bottom a svg,
+  .patient-desktop a svg {
+    @apply shrink-0;
+  }
+  .patient-home-grid,
+  .patient-card-grid {
+    @apply grid items-start gap-4 md:grid-cols-2;
+  }
+  @media (min-width: 48rem) {
+    .patient-home-grid {
+      grid-template-areas: 'booking visits' 'quick visits';
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+    .patient-home-grid > .patient-book-card {
+      grid-area: booking;
+    }
+    .patient-home-grid > .patient-home-visits {
+      grid-area: visits;
+    }
+    .patient-home-grid > .patient-home-quick {
+      grid-area: quick;
+    }
+  }
+  .patient-book-card {
+    @apply bg-light-teal;
+  }
+  .patient-shortcuts {
+    @apply grid gap-3;
+  }
+  .patient-shortcuts .action {
+    @apply justify-between;
+  }
+  .patient-facts {
+    @apply grid gap-3 sm:grid-cols-2;
+  }
+  .patient-facts dt {
+    @apply text-small font-semibold text-muted;
+  }
+  .patient-facts dd {
+    @apply mt-1 font-medium;
+  }
+  .patient-progress {
+    @apply flex flex-wrap gap-2;
+  }
+  .patient-progress li {
+    @apply flex min-h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-2 text-small text-muted;
+  }
+  .patient-progress li[aria-current='step'] {
+    @apply border-interactive bg-light-teal font-bold text-dark-teal;
+  }
+  .patient-progress li span {
+    @apply font-bold;
+  }
+  .patient-choice {
+    @apply grid gap-2;
+  }
+  .patient-choice label,
+  .patient-checkbox {
+    @apply flex min-h-12 cursor-pointer items-center gap-3 rounded-md border border-border bg-surface p-3;
+  }
+  .patient-choice input,
+  .patient-checkbox input {
+    @apply size-5 shrink-0 accent-interactive;
+  }
+  .patient-note,
+  .patient-warning {
+    @apply rounded-md border border-border bg-light-teal px-3 py-2 text-dark-teal;
+  }
+  .patient-warning {
+    @apply bg-danger-surface text-danger-text;
+  }
+  .patient-timeline,
+  .patient-list {
+    @apply divide-y divide-border;
+  }
+  .patient-timeline li {
+    @apply border-l-2 border-l-interactive px-4 py-3;
+  }
+  .patient-list li {
+    @apply flex flex-wrap items-center justify-between gap-3 py-3;
+  }
+  .patient-help-topic {
+    @apply rounded-md border border-border p-3;
+  }
+  .patient-help-topic summary {
+    @apply min-h-8 cursor-pointer font-bold;
+  }
+  @media (min-width: 58rem) {
+    .patient-desktop {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      justify-content: center;
+    }
+    .patient-desktop a {
+      @apply px-2;
+    }
+    .patient-bottom {
+      display: none;
+    }
+    .patient-main {
+      @apply pb-12;
+    }
+  }
+}
