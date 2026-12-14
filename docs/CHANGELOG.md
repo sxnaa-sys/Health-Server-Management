@@ -316,3 +316,4 @@ Added final read and export authorization, explicit fail-closed handling of the 
 - Added explicit local startup for the pinned Atlas defense target, with database-scoped runtime credentials, simulation-only delivery, MFA, and a bilingual synthetic demonstration notice.
 - Added a guarded inventory and additive operator procedure covering 95 repository index definitions, including the two publication-reference indexes declared outside the models.
 - Preserved the disposable loopback test environment and documented the connected rehearsal, recovery, and cutover gates.
+- Completed the Atlas cutover for the synthetic defense profile. Verified all 95 indexes and 15 connected workflows, including persistence after restart. Retired the old local application namespace after verifying a restorable private backup.

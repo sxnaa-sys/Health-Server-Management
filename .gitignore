@@ -6,7 +6,11 @@ coverage/
 logs/
 .env
 .env.*
+.envrc
+*.env
+*.env.*
 !.env.example
+!*.env.example
 *.local
 .vscode/*
 tmp/
@@ -27,6 +31,9 @@ database-backups/
 *.bson.gz
 *.archive.gz
 *.tar.gz
+*.csv
+*.ndjson
+*.jsonl
 test-results/
 playwright-report/
 blob-report/

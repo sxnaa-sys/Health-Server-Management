@@ -468,10 +468,9 @@ try {
       await dialog.waitFor();
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });
-      assert(
-        await start.evaluate(
-          (element) => element === globalThis.document.activeElement,
-        ),
+      await page.waitForFunction(
+        (element) => element === globalThis.document.activeElement,
+        await start.elementHandle(),
       );
       await start.click();
       await dialog.getByLabel('I confirm this appointment decision.').check();
