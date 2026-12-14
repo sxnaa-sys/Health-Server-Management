@@ -1,3 +1,5 @@
+import { permits } from '../auth/guardian/permissions.js';
+import { sendError } from '../middleware/errors.js';
 import { DuplicateReview } from './models.js';
 import { PatientProfile, AuditLog, User } from '../auth/models.js';
 import { matchFields, onlineRegistrationSources, safeId } from './fields.js';
@@ -8,21 +10,21 @@ export function formatPatientId(sequence) {
   return `MH-${String(sequence).padStart(6, '0')}`;
 }
 
-export async function allocatePatientId(db) {
+export async function allocatePatientId(db, session) {
   const counters = db.collection('patient_counters');
-  // The counter is outside the caller's transaction. Abandoned operations may leave gaps.
+  // Callers may reserve inside their transaction when sequence allocation must roll back.
   // Reserve and advance the sequence before checking IDs issued before the backfill.
   while (true) {
     const { sequence } = await counters.findOneAndUpdate(
       { _id: 'patient' },
       { $inc: { sequence: 1 } },
-      { upsert: true, returnDocument: 'after' },
+      { upsert: true, returnDocument: 'after', session },
     );
     const candidate = formatPatientId(sequence);
     if (
       !(await db
         .collection('patients')
-        .findOne({ patientId: candidate }, { projection: { _id: 1 } }))
+        .findOne({ patientId: candidate }, { projection: { _id: 1 }, session }))
     )
       return candidate;
   }
@@ -32,7 +34,15 @@ export async function patientAudit(
   eventType,
   resourceType,
   targetReference,
-  { actorAccountId, requestId, session, actionReason, outcome = 'SUCCESS' },
+  {
+    actorAccountId,
+    actorRole,
+    requestId,
+    session,
+    actionReason,
+    reasonCode,
+    outcome = 'SUCCESS',
+  },
 ) {
   await AuditLog.create(
     [
@@ -43,12 +53,47 @@ export async function patientAudit(
         actorAccountId,
         requestId,
         actionReason,
+        reasonCode,
+        ...(actorRole && { metadata: { role: actorRole } }),
         outcome,
         occurredAt: new Date(),
       },
     ],
     { session },
   );
+}
+
+export function auditPatientRequest(req, event, type, target, details = {}) {
+  return patientAudit(event, type, target, {
+    ...details,
+    actorAccountId: req.principal.userId,
+    actorRole: req.principal.role,
+    requestId: req.requestId,
+  });
+}
+
+export function requireRecordPermission(permission) {
+  return async (req, res, next) => {
+    if (!req.principal)
+      return sendError(
+        res,
+        401,
+        'AUTHENTICATION_REQUIRED',
+        'Authentication is required.',
+      );
+    if (permits(req.principal, permission)) return next();
+    await auditPatientRequest(
+      req,
+      'ACCESS_DENIED',
+      'PATIENT_PROFILE',
+      undefined,
+      {
+        outcome: 'DENIED',
+        reasonCode: 'ROLE',
+      },
+    );
+    return sendError(res, 403, 'ACCESS_DENIED', 'Access is denied.');
+  };
 }
 
 export function duplicateCandidates(data, session) {

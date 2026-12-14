@@ -1,5 +1,19 @@
 import {
+  appointmentReferencePattern,
+  endReasons as notificationReasons,
+  languages as notificationLanguages,
+  templates as notificationTemplates,
+  notificationReferencePattern,
+  states as notificationStates,
+  types as notificationTypes,
+} from '../notifications/rules.js';
+import {
+  operationalStates,
+  verificationStates,
+} from '../catalog/validation.js';
+import {
   reason,
+  appointmentFence,
   matchFields,
   onlineRegistrationSources,
   patientIdPattern,
@@ -16,7 +30,13 @@ import {
   email,
   mobile,
 } from './validation.js';
-import { auditEvents, purposes, roles, statuses } from './policy.js';
+import {
+  auditEvents,
+  purposes,
+  roles,
+  scheduleExceptionReasons,
+  statuses,
+} from './policy.js';
 
 const { Schema } = mongoose;
 const ref = (model, required = false) => ({
@@ -54,6 +74,8 @@ const timestamps = {
 };
 const privateAccountFields = [
   'mobileVerificationProvider',
+  'languagePreference',
+  'applicationLanguage',
   'registrationAcknowledgments',
   'guardianEligibilityVerifiedAt',
   'passwordHash',
@@ -89,8 +111,19 @@ const pendingMfa = new Schema(
 
 const user = new Schema(
   {
+    appointmentFence,
     role: { type: String, enum: roles, required: true, immutable: true },
     status: { type: String, enum: statuses, required: true },
+    applicationLanguage: {
+      type: String,
+      enum: notificationLanguages,
+      select: false,
+    },
+    languagePreference: {
+      type: String,
+      enum: notificationLanguages,
+      select: false,
+    },
     username: {
       type: String,
       immutable: true,
@@ -249,6 +282,7 @@ const address = new Schema(
 );
 const patient = new Schema(
   {
+    appointmentFence,
     accountId: ref('User'),
     patientId: { type: String, immutable: true, match: patientIdPattern },
     registrationSource: {
@@ -321,18 +355,67 @@ patient.index({ status: 1, createdAt: -1 });
 
 const doctor = new Schema(
   {
-    accountId: ref('User', true),
+    appointmentFence,
+    accountId: { ...ref('User', true), immutable: true },
+    doctorId: { type: String, immutable: true, match: /^MH-D-\d{6,}$/ },
     displayName: text(120, true),
     professionalTitle: text(120),
+    primarySpecialtyId: ref('Specialty'),
+    additionalSpecialtyIds: {
+      type: [Schema.Types.ObjectId],
+      ref: 'Specialty',
+      default: undefined,
+    },
+    licenseNumber: { ...text(100), select: false },
+    verificationStatus: { type: String, enum: verificationStates },
+    verifiedBy: ref('User'),
+    verifiedAt: Date,
+    verificationNotes: { ...text(1000), select: false },
+    biography: text(2000),
+    operationalStatus: { type: String, enum: operationalStates },
+    publicationSpecialtyVersions: {
+      type: [
+        new Schema(
+          {
+            specialtyId: ref('Specialty', true),
+            version: { type: Number, required: true, min: 0 },
+          },
+          { _id: false, versionKey: false, strict: 'throw' },
+        ),
+      ],
+      default: undefined,
+    },
+    scheduleRevision: { type: Number, min: 0, validate: Number.isSafeInteger },
+    scheduleReviewRequired: Boolean,
+    availabilityRequestRevision: Number,
+    directoryRef: String,
+    published: Boolean,
+    archivedAt: Date,
+    archivedBy: ref('User'),
+    archiveReason: { type: String, enum: reason.options },
   },
   timestamps,
 );
 doctor.index({ accountId: 1 }, { unique: true });
+doctor.index(
+  { doctorId: 1 },
+  { unique: true, partialFilterExpression: { doctorId: { $type: 'string' } } },
+);
 
 const guardian = new Schema(
   {
+    appointmentFence,
     guardianAccountId: ref('User', true),
     dependentPatientProfileId: ref('PatientProfile', true),
+    identityReviewRequired: { type: Boolean, default: undefined },
+    intakeReceipt: { type: Boolean, default: undefined },
+    submittedChild: {
+      type: new Schema(
+        { firstName: text(100), lastName: text(100), dateOfBirth: text(10) },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     relationshipType: {
       type: String,
       enum: ['mother', 'father', 'legalGuardian', 'other'],
@@ -340,7 +423,13 @@ const guardian = new Schema(
     },
     status: {
       type: String,
-      enum: ['PENDING_REVIEW', 'APPROVED', 'REJECTED', 'REVOKED'],
+      enum: [
+        'PENDING_REVIEW',
+        'IDENTITY_REVIEW',
+        'APPROVED',
+        'REJECTED',
+        'REVOKED',
+      ],
       default: 'PENDING_REVIEW',
       required: true,
     },
@@ -428,18 +517,196 @@ export const auditReasons = Object.freeze([
   'EMPLOYMENT_CHANGE',
   'SECURITY_REVIEW',
   'ROLE',
+  'RESOURCE_SCOPE',
   'MFA',
   'ATTEMPT_LIMIT',
   'PROVIDER_UNAVAILABLE',
   'INVALID_CODE',
   'SECURITY_VERSION',
 ]);
+const auditSubdocument = { _id: false, versionKey: false, strict: 'throw' };
+const auditedPlacement = new Schema(
+  { doctorId: ref('DoctorProfile'), start: Date, end: Date },
+  auditSubdocument,
+);
+const appointmentChange = new Schema(
+  {
+    from: String,
+    to: String,
+    version: Number,
+    reason: String,
+    previous: auditedPlacement,
+    current: auditedPlacement,
+    actorKind: {
+      type: String,
+      enum: ['ADMIN', 'DOCTOR', 'PATIENT', 'GUARDIAN'],
+    },
+    reviewResolved: Boolean,
+    intervalChanged: Boolean,
+    notificationCaptured: Boolean,
+    resolutionReason: String,
+    alternativeReason: String,
+    publicReason: String,
+    consultationId: ref('ClinicalRecord'),
+  },
+  auditSubdocument,
+);
 const audit = new Schema(
   {
     eventType: { type: String, enum: auditEvents, required: true },
     actorAccountId: ref('User'),
     targetReference: Schema.Types.ObjectId,
-    actionReason: { type: String, enum: reason.options },
+    scheduleRecordId: Schema.Types.ObjectId,
+    appointmentChange,
+    notificationChange: new Schema(
+      {
+        reference: {
+          type: String,
+          required: true,
+          match: notificationReferencePattern,
+        },
+        appointmentReference: {
+          type: String,
+          required: true,
+          match: appointmentReferencePattern,
+        },
+        sourceEventId: {
+          ...ref('AuditLog'),
+          required() {
+            return this.type !== 'APPOINTMENT_REMINDER';
+          },
+        },
+        reminderScheduleId: {
+          type: String,
+          match: /^[a-f0-9-]{36}$/,
+          required() {
+            return this.type === 'APPOINTMENT_REMINDER';
+          },
+        },
+        type: { type: String, enum: notificationTypes, required: true },
+        from: { type: String, enum: notificationStates },
+        to: { type: String, enum: notificationStates, required: true },
+        version: {
+          type: Number,
+          min: 0,
+          required: true,
+          validate: Number.isSafeInteger,
+        },
+        template: { type: String, enum: Object.values(notificationTemplates) },
+        attempt: { type: Number, min: 1, validate: Number.isSafeInteger },
+        nextAttemptAt: Date,
+        reason: { type: String, enum: notificationReasons },
+      },
+      auditSubdocument,
+    ),
+    reportingAccess: new Schema(
+      {
+        operation: {
+          type: String,
+          enum: [
+            'METRICS',
+            'AGGREGATE',
+            'PATIENT_REPORT',
+            'APPOINTMENT_REPORT',
+            'DOCTOR_REPORT',
+            'REPORT_EXPORT',
+          ],
+          required: true,
+        },
+        metrics: {
+          type: [
+            new Schema(
+              {
+                metric: {
+                  type: String,
+                  match: /^[a-z_]{1,64}$/,
+                  required: true,
+                },
+                definitionVersion: {
+                  type: Number,
+                  enum: [1, 2, 3],
+                  required: true,
+                },
+              },
+              auditSubdocument,
+            ),
+          ],
+          validate: (values) => values.length <= 10,
+        },
+        startDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
+        endDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
+        granularity: { type: String, enum: ['day', 'week', 'month'] },
+        format: { type: String, enum: ['csv', 'pdf', 'print'] },
+        locale: { type: String, enum: ['en', 'fil'] },
+        failure: { type: String, match: /^REPORTING_[A-Z_]+$/ },
+      },
+      auditSubdocument,
+    ),
+    notificationPreference: new Schema(
+      {
+        decision: { type: String, enum: ['GRANTED', 'WITHDRAWN'] },
+        disclosureVersion: { type: String, enum: ['APPOINTMENT_SMS_V1'] },
+        permissionId: ref('NotificationPermission'),
+        contactBinding: {
+          type: String,
+          match: /^[a-f0-9]{64}$/,
+          select: false,
+        },
+        language: { type: String, enum: ['en', 'fil', 'DEFAULT'] },
+        languageScope: { type: String, enum: ['APPLICATION', 'NOTIFICATION'] },
+      },
+      auditSubdocument,
+    ),
+    notificationOperation: new Schema(
+      {
+        action: { type: String, enum: ['PREVIEW', 'RECOVER'], required: true },
+        reason: {
+          type: String,
+          enum: ['INTERRUPTED_PROCESSING', 'AUTHORIZED_REVIEW', 'DUE_WORK'],
+        },
+        from: { type: String, enum: notificationStates, required: true },
+        to: { type: String, enum: notificationStates },
+        code: { type: String, match: /^NOTIFICATION_[A-Z_]+$/ },
+      },
+      auditSubdocument,
+    ),
+    notificationReminder: new Schema(
+      {
+        id: { type: String, required: true },
+        status: {
+          type: String,
+          required: true,
+          enum: [
+            'SCHEDULED',
+            'BLOCKED',
+            'MATERIALIZED',
+            'SUPPRESSED',
+            'EXPIRED',
+            'CANCELLED',
+          ],
+        },
+        reason: {
+          type: String,
+          enum: [...notificationReasons, 'REMINDER_REVIEW_REQUIRED'],
+        },
+      },
+      auditSubdocument,
+    ),
+    notificationEventOutcome: {
+      type: String,
+      enum: [
+        'CAPTURED',
+        'MATERIALIZED',
+        'MATERIALIZATION_FAILED',
+        ...notificationReasons,
+      ],
+    },
+    appointmentCommandKey: { type: String, select: false },
+    appointmentCommandDigest: { type: String, select: false },
+    actionReason: {
+      type: String,
+      enum: [...new Set([...reason.options, ...scheduleExceptionReasons])],
+    },
     resourceType: {
       type: String,
       enum: [
@@ -450,6 +717,19 @@ const audit = new Schema(
         'CLINICAL_RECORD',
         'SUMMARY',
         'CORRECTION_REQUEST',
+        'DOCTOR_PROFILE',
+        'SPECIALTY',
+        'SERVICE_CATEGORY',
+        'HEALTHCARE_SERVICE',
+        'DOCTOR_SERVICE',
+        'DOCTOR_SCHEDULE',
+        'AVAILABILITY_REQUEST',
+        'APPOINTMENT',
+        'NOTIFICATION',
+        'REPORTING',
+        'NOTIFICATION_PREFERENCE',
+        'APPOINTMENT_NOTIFICATION_EVENT',
+        'APPOINTMENT_REMINDER',
       ],
     },
     outcome: {
@@ -463,9 +743,10 @@ const audit = new Schema(
     metadata: new Schema(
       {
         role: { type: String, enum: accountRole.options },
+        system: Boolean,
         purpose: { type: String, enum: purposes },
       },
-      { _id: false, strict: 'throw' },
+      { _id: false, versionKey: false, strict: 'throw' },
     ),
   },
   { ...timestamps, timestamps: false },

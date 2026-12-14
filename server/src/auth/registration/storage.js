@@ -3,7 +3,11 @@ import {
   createPatientProfile,
 } from '../../patients/identity.js';
 import mongoose from 'mongoose';
-import { User, GuardianRelationship } from '../models.js';
+import { User } from '../models.js';
+import {
+  prepareChildIntake,
+  submitChildIntake,
+} from '../guardian/child-intake.js';
 import { canTransition } from '../policy.js';
 import { AuditLog } from '../models.js';
 
@@ -74,7 +78,7 @@ export function registrationStorage(connection = mongoose.connection) {
         )
       )
         throw new Error('Activation policy failure');
-      const patientId = await allocatePatientId(connection.db);
+      await prepareChildIntake(connection.db);
       return connection.transaction(async (session) => {
         const claim = await pending.findOneAndUpdate(
           {
@@ -136,7 +140,7 @@ export function registrationStorage(connection = mongoose.connection) {
             },
             {
               session,
-              patientId,
+              patientId: await allocatePatientId(connection.db, session),
               registrationSource: 'ONLINE_SELF',
               actorAccountId: account.id,
               requestId,
@@ -144,30 +148,23 @@ export function registrationStorage(connection = mongoose.connection) {
           );
         let relationship;
         if (data.guardian) {
-          const dependent = await createPatientProfile(
-            { ...data.patient, address: data.dependentAddress ?? data.address },
+          ({ relationship } = await submitChildIntake(
+            connection.db,
             {
-              session,
-              patientId,
-              registrationSource: 'GUARDIAN_ASSISTED',
-              actorAccountId: account.id,
-              requestId,
-            },
-          );
-          [relationship] = await GuardianRelationship.create(
-            [
-              {
-                guardianAccountId: account.id,
-                dependentPatientProfileId: dependent.id,
-                relationshipType:
-                  data.relationship === 'legal'
-                    ? 'legalGuardian'
-                    : data.relationship,
-                status: 'PENDING_REVIEW',
+              child: {
+                ...data.patient,
+                address: data.dependentAddress ?? data.address,
               },
-            ],
-            { session },
-          );
+              guardianAccountId: account.id,
+              relationshipType:
+                data.relationship === 'legal'
+                  ? 'legalGuardian'
+                  : data.relationship,
+              requestId,
+              now,
+            },
+            session,
+          ));
         }
         await AuditLog.create(
           [

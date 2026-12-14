@@ -181,6 +181,34 @@ async function currentAccount(id) {
   return result;
 }
 
+export function hasRecentStaffMfa(auth, now) {
+  const age = now - auth?.mfaVerifiedAt;
+  return Number.isSafeInteger(auth?.mfaVerifiedAt) && age >= 0 && age < 300_000;
+}
+
+export function reportingSessionValid(
+  session,
+  principal,
+  now,
+  requiresRecentMfa,
+) {
+  const checked = metadata.safeParse(session?.auth);
+  if (!checked.success) return false;
+  const auth = checked.data;
+  return (
+    auth.userId === principal.userId &&
+    auth.securityVersion === principal.securityVersion &&
+    !auth.localAdminPassword &&
+    auth.authenticatedAt <= auth.lastActivityAt &&
+    auth.lastActivityAt <= now &&
+    now < auth.absoluteExpiresAt &&
+    now - auth.lastActivityAt < idle('ADMIN') &&
+    Number.isSafeInteger(auth.mfaVerifiedAt) &&
+    auth.mfaVerifiedAt <= auth.authenticatedAt &&
+    (!requiresRecentMfa || hasRecentStaffMfa(auth, now))
+  );
+}
+
 export function authenticate({
   clock = Date.now,
   findAccount = currentAccount,
@@ -259,13 +287,19 @@ export function authenticate({
           'MFA_REQUIRED',
           'Staff verification is required.',
         );
-      req.principal = Object.freeze({
-        userId,
-        role: account.role,
-        accountStatus: account.status,
-        mfaVerified: staff(account.role) && !localAdminPassword,
-        ...(localAdminPassword && { localAdminPassword: true }),
-      });
+      req.principal = Object.freeze(
+        Object.defineProperty(
+          {
+            userId,
+            role: account.role,
+            accountStatus: account.status,
+            mfaVerified: staff(account.role) && !localAdminPassword,
+            ...(localAdminPassword && { localAdminPassword: true }),
+          },
+          'securityVersion',
+          { value: securityVersion },
+        ),
+      );
       if (qualifyingActivity && now > lastActivityAt) {
         // Routes opt in only for intentional application interactions.
         req.session.auth.lastActivityAt = now;

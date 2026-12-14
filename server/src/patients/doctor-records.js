@@ -2,8 +2,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { DoctorProfile, PatientProfile, User } from '../auth/models.js';
 import { birthDate, loginPassword, objectId } from '../auth/validation.js';
-import { permits } from '../auth/guardian/permissions.js';
-import { isolatedAdminEnvironment } from '../auth/staff/local-admin.js';
+import { staffWorkflowEnvironment } from '../auth/staff/local-admin.js';
 import { sendError } from '../middleware/errors.js';
 import { validateRequest } from '../validators/request.js';
 import { grantCare, revokeCare } from './administration.js';
@@ -15,7 +14,7 @@ import {
   reason,
   validBirth,
 } from './fields.js';
-import { patientAudit } from './identity.js';
+import { auditPatientRequest, requireRecordPermission } from './identity.js';
 import {
   CareGrant,
   ClinicalAmendment,
@@ -207,16 +206,14 @@ async function access(req, session, write = false) {
   return { patient, doctorId };
 }
 const audit = (req, event, id, options = {}) =>
-  patientAudit(event, 'CLINICAL_RECORD', id, {
-    actorAccountId: req.principal.userId,
-    requestId: req.requestId,
-    ...options,
-  });
+  auditPatientRequest(req, event, 'CLINICAL_RECORD', id, options);
 async function readAudit(req, target) {
-  await patientAudit('CLINICAL_ACCESSED', 'PATIENT_PROFILE', target, {
-    actorAccountId: req.principal.userId,
-    requestId: req.requestId,
-  });
+  await auditPatientRequest(
+    req,
+    'CLINICAL_ACCESSED',
+    'PATIENT_PROFILE',
+    target,
+  );
 }
 async function latestVersions(rows, session) {
   const references = rows
@@ -501,7 +498,7 @@ async function writeRecord(req, body, amendment = false) {
       { session },
     );
     const result = await ClinicalRecord.updateOne(
-      { _id: original._id, currentRevision: body.version },
+      { _id: original._id, status: 'FINALIZED', currentRevision: body.version },
       { $inc: { currentRevision: 1 } },
       { session },
     );
@@ -516,14 +513,12 @@ export function mountDoctorRecords(
   { authenticated, managementProof, env },
 ) {
   const available =
-    env.STAFF_MFA_ENABLED === 'true' && isolatedAdminEnvironment(env);
+    env.STAFF_MFA_ENABLED === 'true' && staffWorkflowEnvironment(env);
   const guard = (permission) => [
     ...authenticated,
-    (req, res, next) => {
-      if (!permits(req.principal, permission))
-        return fail(res, 403, 'ACCESS_DENIED');
-      return available ? next() : fail(res, 403, 'CARE_PILOT_UNAVAILABLE');
-    },
+    requireRecordPermission(permission),
+    (_req, res, next) =>
+      available ? next() : fail(res, 403, 'CARE_PILOT_UNAVAILABLE'),
   ];
   const doctor = guard('patient:clinical');
   const admin = guard('patient:admin');
@@ -537,11 +532,16 @@ export function mountDoctorRecords(
           : failure;
       if (error instanceof RecordError) {
         if (error.status === 404 && req.principal.role === 'DOCTOR')
-          await patientAudit('ACCESS_DENIED', 'PATIENT_PROFILE', undefined, {
-            actorAccountId: req.principal.userId,
-            requestId: req.requestId,
-            outcome: 'DENIED',
-          });
+          await auditPatientRequest(
+            req,
+            'ACCESS_DENIED',
+            'PATIENT_PROFILE',
+            undefined,
+            {
+              outcome: 'DENIED',
+              reasonCode: 'RESOURCE_SCOPE',
+            },
+          );
         return fail(res, error.status, error.code);
       }
       if (

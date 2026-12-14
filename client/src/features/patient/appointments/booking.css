@@ -1,0 +1,96 @@
+.booking-layout {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+.booking-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1.25rem;
+}
+.booking-progress li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.booking-progress li > span:first-child,
+.booking-status {
+  padding: 0.25rem 0.5rem;
+  border-radius: 1rem;
+  background: var(--color-border);
+}
+.booking-progress li[aria-current] {
+  font-weight: 700;
+}
+.booking-step-label {
+  display: none;
+}
+.booking-option {
+  display: flex;
+  align-items: start;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.65rem;
+  overflow-wrap: anywhere;
+}
+.booking-option:has(:checked) {
+  border-color: var(--color-dark-teal);
+}
+.booking-option > input {
+  flex: 0 0 auto;
+  margin-top: 0.3rem;
+}
+.booking-summary {
+  display: grid;
+  gap: 0.625rem;
+  overflow-wrap: anywhere;
+}
+.booking-summary dt {
+  font-weight: 700;
+}
+.booking-summary dd {
+  white-space: pre-wrap;
+}
+.booking-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.booking-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.175rem;
+}
+.booking-weekday {
+  text-align: center;
+  font-size: 0.75rem;
+}
+.booking-day.action {
+  padding-inline: 0;
+  min-width: 0;
+  min-height: 2.75rem;
+}
+.booking-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.5rem;
+}
+.booking-actions {
+  margin-top: 1.25rem;
+}
+.booking-filters label {
+  display: grid;
+  gap: 0.25rem;
+}
+@media (min-width: 64rem) {
+  .booking-layout {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .booking-step-label {
+    display: inline;
+  }
+}

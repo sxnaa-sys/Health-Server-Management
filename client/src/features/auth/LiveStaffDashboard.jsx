@@ -1,5 +1,5 @@
 import { ConsultationMetrics } from '../doctor/Consultations.jsx';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   ArrowRight,
   CalendarDays,
@@ -15,6 +15,11 @@ import { PortalNotificationTrigger } from '../../components/portal/PortalShell.j
 import { StatGrid } from '../admin/Dashboard.jsx';
 import { SecurityNotifications } from './SecurityNotifications.jsx';
 import { patientAdminRead, staffOverview } from './login-api.js';
+
+const DoctorAppointmentMetrics = lazy(async () => ({
+  default: (await import('../doctor/appointments/Workspace.jsx'))
+    .DoctorAppointmentMetrics,
+}));
 
 const adminQuick = [
   ['patients', 'viewPatients', FolderHeart],
@@ -127,25 +132,9 @@ export function LiveStaffDashboard({ admin, name, base, management }) {
             }
           />
           <ConsultationMetrics />
-          <div className="doctor-metrics">
-            {['today', 'pending', 'completed', 'next'].map((id) => (
-              <SectionCard
-                key={id}
-                title={copy('metrics.' + id)}
-                description={copy('unavailable')}
-              />
-            ))}
-          </div>
-          <div className="doctor-main-grid">
-            <SectionCard
-              title={copy('timeline')}
-              description={copy('appointmentData')}
-            />
-            <SectionCard
-              title={copy('nextVisit')}
-              description={copy('appointmentData')}
-            />
-          </div>
+          <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
+            <DoctorAppointmentMetrics />
+          </Suspense>
           <SectionCard
             title={copy('notes')}
             description={copy('clinicalData')}

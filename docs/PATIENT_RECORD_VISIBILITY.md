@@ -9,3 +9,5 @@ Patients can read their own released summaries, the selected released history, v
 Correction requests are separate from records. Administrative categories are visible only to the Administrator review queue. Clinical categories reference an already visible released summary and are visible only to an authorized Doctor's clinical queue. Reviewing a request does not silently amend the record. The responsible worker must use the existing versioned administrative or clinical workflow for a lawful correction.
 
 The in-application health update feed intentionally contains event labels and timestamps only. It does not include diagnoses, summary text or clinical findings. The data model reserves later outbound notification delivery for a separately approved SMS phase.
+
+Phase 4.6 excludes archived profiles from the ordinary Patient selector and record endpoints. Authorized restoration makes existing releases eligible for owner access again. Dependent visibility requires both the current relationship and the release audience. See [Patient records security and integration](PATIENT_RECORDS_SECURITY.md).

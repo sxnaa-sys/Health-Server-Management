@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { createAuditWriter } from '../audit.js';
-import { AuditLog, User } from '../models.js';
+import { AuditLog, DoctorProfile, User } from '../models.js';
 import { accountStatus, objectId, loginPassword } from '../validation.js';
 
 export const accountListQuery = z.strictObject({
@@ -71,6 +71,31 @@ export async function changeDoctorStatus(req, { id, reason }, target, clock) {
       { session },
     );
     if (!result.modifiedCount) return false;
+    if (target === 'SUSPENDED') {
+      // Serialize suspension with publication approval on the profile.
+      const profile = await DoctorProfile.findOneAndUpdate(
+        { accountId: id },
+        { $set: { published: false }, $inc: { __v: 1 } },
+        { session, timestamps: false },
+      ).select('published');
+      if (profile?.published)
+        await AuditLog.create(
+          [
+            {
+              actorAccountId: req.principal.userId,
+              metadata: { role: req.principal.role },
+              targetReference: profile._id,
+              resourceType: 'DOCTOR_PROFILE',
+              eventType: 'CATALOG_PUBLICATION_CHANGED',
+              reasonCode: reason,
+              requestId: req.requestId,
+              occurredAt: new Date(clock()),
+              outcome: 'SUCCESS',
+            },
+          ],
+          { session },
+        );
+    }
     await createAuditWriter({
       append: (event) => AuditLog.create([event], { session }),
       clock,

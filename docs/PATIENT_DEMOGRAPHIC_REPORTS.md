@@ -1,0 +1,20 @@
+# Patient demographic reporting
+
+`GET /api/auth/admin/reporting/patients/demographics` accepts one allowlisted `report` identifier, defaults to age, and captures one server-controlled Asia/Manila reference date. Every distribution uses the current eligible non-archived Patient profile cohort. Unknown values remain in the denominator. Each calculation groups on the database and applies fixed, versioned category definitions. Only the definition metadata and unavailable values are currently released for this live cohort. [Privacy release policy](REPORTING_PRIVACY_CONTROLS.md)
+
+| Report identifier                   | Calculation and classifications                                                                                                                                                       | Phase 8.2 public availability    |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `patient_age_distribution`          | Completed years from canonical date-only birth evidence. Groups 0–4, 5–12, 13–17, 18–24, 25–44, 45–59, 60+ and unknown. Missing, malformed or future dates become unknown.            | Withheld for live-cohort privacy |
+| `patient_demographic_distribution`  | Recorded `sex` values `FEMALE` and `MALE`. Explicit `UNKNOWN`, missing and unsupported source values use the unknown aggregate.                                                       | Withheld for live-cohort privacy |
+| `patient_municipality_distribution` | Fixed municipalities from the existing validated synthetic catalog. Parent province, municipality and barangay must form a valid tuple.                                               | Withheld for live-cohort privacy |
+| `patient_barangay_distribution`     | Fixed catalog barangay IDs from validated tuples. No geography filter or municipality-to-barangay drill-down.                                                                         | Withheld for live-cohort privacy |
+| `patient_dependency_distribution`   | Immutable `GUARDIAN_ASSISTED` and `ONLINE_SELF` provenance distinguish guardian-assisted and self-registered profiles. Missing or other provenance remains unknown.                   | Withheld for live-cohort privacy |
+| `patient_demographic_data_quality`  | Internal classification of missing, malformed and future birth dates, missing, explicit unknown and unrecognized sex, missing or inconsistent geography, and unclassified dependency. | Withheld for live-cohort privacy |
+
+The birthday calculation validates the original string with a UTC calendar round trip. It subtracts one year when the month and day are still ahead of the Manila reference date. The existing Patient eligibility calendar implies March 1 for February 29 birthdays in non-leap years. There is no invented maximum age. Historical age at registration is outside the approved contract.
+
+The existing synthetic geography catalog provides stable identifiers and translation keys. Legacy free text is unclassified. The report preserves valid catalog areas outside any individual municipality without inventing a physical address or population mapping. Street data and residence histories are outside every output.
+
+Dependency distinguishes registration provenance from authorized Guardian access, Patient age and login eligibility. An adult guardian-assisted profile remains in its provenance category. A minor with unknown provenance remains unknown. Neither Guardian accounts nor relationships are joined into the demographic aggregation.
+
+The denominator is the complete eligible profile count, including unknown categories. The internal calculation returns non-negative integer counts and percentages rounded to two decimal places. A zero denominator produces a null percentage with `not_applicable` semantics. Rounding is left as calculated. Sensitive counts and denominators never reach the public metadata fallback. [Verification](PHASE_8_2_VERIFICATION.md)

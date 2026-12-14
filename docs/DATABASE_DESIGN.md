@@ -47,3 +47,67 @@ Phase 4.3 uses the existing care, clinical and amendment collections with an add
 Phase 4.4 reuses the clinical encounter and amendment collections. Encounter records can pin up to eight finalized vital observations by record ID and revision. Drafts use the MongoDB document version, finalized corrections use append-only clinical revisions, and abandoned drafts retain their original content. Private summaries are constrained by encounter, author and source revision through a partial unique index.
 
 Phase 4.5 extends `patient_summaries` with an explicit audience, release actor and timestamp, source-version snapshot, optional released history and vital-sign snapshots, release version and withdrawal fields. The partial unique released-summary index permits one live release per encounter. `patient_corrections` holds an idempotency UUID, category, requester, optional released-summary reference, status and reviewer metadata. It does not modify a patient profile or clinical record. Both collections use timestamps, Mongoose version checks and transactions for state transitions.
+
+## Phase 5.1 Doctor and service collections
+
+The existing doctors collection retains its account and clinical relationship keys. Doctor specialties, service categories, healthcare services and Doctor-service assignments use dedicated collections and an independent catalog counter for generated identifiers. See the implemented relationships, indexes and initialization in [Doctor and healthcare service foundation](DOCTOR_SERVICE_FOUNDATION.md).
+
+## Phase 5.3 service assignment history
+
+Doctor-service associations retain a validated deactivation reason for explicit revocation. Phase 5.3 reuses the existing collections, atomic counters, version tokens and partial active-relationship index. See [Healthcare Service Management](HEALTHCARE_SERVICE_MANAGEMENT.md).
+
+## Phase 5.4 Doctor schedule records
+
+`doctor_weekly_schedules` and `doctor_schedule_exceptions` reference the existing Doctor profile. Each write locks the Doctor through a versioned schedule revision, including archive and restore coordination, and persists the matching audit event in the same transaction. See [Phase 5.4 persistence and lifecycle](DOCTOR_AVAILABILITY_SCHEDULE_MANAGEMENT.md#persistence-and-lifecycle).
+
+## Phase 5.5 availability requests and directory references
+
+`doctor_availability_requests` links a Doctor profile and a submitted proposal to its eventual approved schedule reference. A separate coordination revision on the Doctor profile serializes submissions without changing the approved schedule revision. The existing Doctor and service collections use unique partial indexes for opaque directory references. See [Phase 5.5 database and operation](DOCTOR_PATIENT_SERVICE_ACCESS.md#database-and-operation).
+
+## Phase 5.6 index inventory and transaction retry
+
+Phase 5.6 reuses the existing Phase 5 index plans. The consolidated read-only inventory records ordered keys and options for the catalog, scheduling, request and directory plans. Embedded audit metadata and Doctor publication specialty entries specify their non-versioned representation for safe transaction retries. See [Phase 5 database readiness](PHASE_5_DATABASE_READINESS.md).
+
+## Phase 6.1 appointments
+
+The `appointments` collection references existing Patient, requester, optional Guardian, HealthcareService and Doctor records. The service stores the requested interval, current or last assigned interval, lifecycle version and essential historical service facts. It reuses `catalog_counters` for display IDs and `audit_logs` for placement and decision history. See the [appointment constraints and readiness](APPOINTMENT_FOUNDATION.md#index-inventory-and-readiness) for exact keys and transaction boundaries.
+
+## Phase 6.2 availability reads
+
+Availability derives from approved schedules, their exceptions, current visible catalog records and occupied intervals in the Phase 6.1 `appointments` collection. The read snapshot uses existing indexes and keeps generated opportunities ephemeral. [Availability index dependencies](APPOINTMENT_AVAILABILITY_SLOT_GENERATION.md#bounds-and-reused-indexes)
+
+## Phase 6.3 Patient appointment tracking
+
+The existing appointment collection stores optional historical preparation and Doctor display names. The Patient-facing list uses the non-unique `patientId_1_requested.start_-1__id_-1` index and the existing appointment ID supports scoped detail and withdrawal. [Booking persistence and readiness](PATIENT_GUARDIAN_APPOINTMENT_BOOKING.md#database-and-environment-boundaries)
+
+## Phase 6.4 operational appointment queries
+
+The existing appointment collection supports operational date and status queries. Scoped decision recovery uses a unique partial key on append-only audit events, written in the appointment transaction. [Appointment database readiness](APPOINTMENT_DATABASE_READINESS.md)
+
+## Phase 6.5 Doctor appointments and consultations
+
+The existing `patient_clinical_records.payload.encounter.appointmentId` reference is authoritative for `ENCOUNTER` documents with appointment provenance. A partial unique ObjectId index allows one primary consultation per appointment while preserving unlinked records, absent and null fields, and amendments. The appointment stores actual `startedAt` and `completedAt` separately from the scheduled interval. A Doctor and scheduled-time index supports assigned reads. See the [appointment and consultation relationship](APPOINTMENT_CLINICAL_INTEGRATION.md) and [index inventory](APPOINTMENT_DATABASE_READINESS.md).
+
+## Phase 7.1 notification foundation
+
+Three server-only collections record logical notifications, controlled delivery attempts, and explicit type-scoped permission. The logical notification preserves separate Appointment, Patient and recipient account relationships and uses an immutable reference and committed audit event identity. It keeps minimal scheduling metadata and a private contact binding. Unique reference, logical identity, attempt sequence and permission indexes are verified in the isolated fixture. [Models](NOTIFICATION_FOUNDATION.md) · [Index definitions](NOTIFICATION_DATABASE_READINESS.md)
+
+## Phase 7.2 simulated notification delivery
+
+Notifications store a processing lease, attempt count and due retry time. The existing unique delivery attempt holds one immutable embedded synthetic receipt. A status, retry time and reference index supports bounded invocation. [Readiness and index definitions](NOTIFICATION_DATABASE_READINESS.md)
+
+## Phase 8.1 reporting sources and indexes
+
+Reporting aggregates existing operational collections and appends access audits in `audit_logs`. Five isolated indexes support profile creation, appointment requests, scheduled placement, completion audits and successful simulation receipts. No reporting collection or materialized cache is introduced. [Definitions and readiness](REPORTING_DATABASE_READINESS.md)
+
+## Phase 8.2 Patient reporting
+
+Current demographics group minimal attributes from the existing Patient profile collection. The original profile creation index supports registration ranges. The Phase 8.1 inventory of 54 scoped definitions was reused and reverified. [Database readiness](REPORTING_DATABASE_READINESS.md)
+
+## Phase 8.5 reporting access audit metadata
+
+The existing reporting audit projection adds `REPORT_EXPORT` and optional allowlisted format and locale. Reporting continues to use existing source collections and indexes. [Database readiness](REPORTING_DATABASE_READINESS.md)
+
+## Child Appointments compatibility
+
+Child intake reuses `patients`, `guardian_relationships`, `patient_counters` and `audit_logs`. Optional Guardian review/receipt fields distinguish a potential identity match from actual representation. A transaction updates the existing counter document before matching and reserves a Patient ID only when allocating a distinct child profile. No index definition, backfill, or destructive migration is required. [Compatibility and existing indexes](CHILD_APPOINTMENTS_REFINEMENT.md#database-compatibility)

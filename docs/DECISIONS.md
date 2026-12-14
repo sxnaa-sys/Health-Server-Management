@@ -89,3 +89,7 @@ Bind each pending TOTP enrollment to its current staff challenge. Retry response
 ## Phase 4.1 patient records
 
 Keep the existing PatientProfile as the demographic source. Generate human-readable identifiers from an atomic MongoDB sequence. Keep duplicate review independent of account ownership. Verified online self-registration and guardian-assisted registration are the only creation paths. Legacy provenance remains readable. Keep clinical amendments and explicitly released summaries in separate collections. Require scoped Doctor grants and gated staged rollout.
+
+## Child Appointments scope decisions
+
+The project owner approved adult-account-first enrollment, session-bound completion of valid older Guardian drafts, and neutral staff review of potential existing identities before allocation. Legacy accounts keep approved child access while personal linking awaits a separate verification workflow. Child selection is local to appointments. Existing independent records and notifications grants remain scoped. Institutional verification and adulthood account claims remain fail-closed. [Implementation and RHU policy questions](CHILD_APPOINTMENTS_REFINEMENT.md)

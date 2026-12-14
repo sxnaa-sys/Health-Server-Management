@@ -26,3 +26,9 @@ export const registrationLegalVersions = Object.freeze({
   privacy: 'capstone-draft-1',
   terms: 'capstone-draft-1',
 });
+
+export {
+  reportingSelections,
+  presentReport,
+  findReportDefinition,
+} from './reporting.js';

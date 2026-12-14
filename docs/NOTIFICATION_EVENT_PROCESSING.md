@@ -1,0 +1,28 @@
+# Appointment notification event processing
+
+## Transaction boundaries
+
+| Boundary                     | Durable changes                                                                                                       | Recovery                                                                                                                                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Appointment command          | Appointment and reservation changes, appointment audit, event with the audit ID as `_id`, capture audit               | The transaction aborts if any required write fails. Replay uses the existing appointment command key and audit.                                                              |
+| Materialization              | Current authority and appointment fences, logical notification and creation audit, outbox result and processing audit | Snapshot isolation, an optimistic event version and the logical unique index prevent duplicate commits. Failed writes roll back the notification and event outcome together. |
+| Delivery claim and execution | Phase 7.2 lease and attempt, synthetic execution receipt and execution audit                                          | Existing claim ID, owner, version and expiry checks fence stale executors.                                                                                                   |
+| Delivery settlement          | Terminal result or retry date and append-only audit                                                                   | Expired claims with a receipt settle without re-executing.                                                                                                                   |
+
+An event begins `PENDING`. Materialization commits `MATERIALIZED` with its notification ID or `SUPPRESSED` with a sanitized reason. Failed materialization remains recoverable. Where the outbox and audit remain writable, a separate transaction records `FAILED` and sets availability using the first configured retry delay. Terminal event rows have no `availableAt` and are excluded from automatic selection. Recovery reconciles a compatible stored result and rejects mismatches.
+
+The post-commit handoff runs one event and at most one simulation attempt. Each process permits one in-flight handoff. Additional concurrent commits remain in the database for bounded recovery. There is no in-memory backlog, polling or recurring schedule. The initiating HTTP response can complete while materialization is waiting on the database. Capture readiness applies to the appointment transaction. Foundation readiness applies to materialization. Delivery queue readiness applies to claims and execution. This preserves committed events and notifications when a later prerequisite is missing.
+
+Use the internal `recover` method with an active Administrator and current MFA proof to select at most the configured batch size, up to 25, ordered by `availableAt` and `_id`. The internal `recoverEvent` method reconciles one known event under the same authorization. These methods have no HTTP route. Explicit Phase 7.2 processing handles pending notifications, due retries and expired claims. Automated release processing uses system audit attribution, while the capture audit records the actual Administrator. Receipt attempts use a reserved internal system owner marker during automatic processing.
+
+## Supersession and authorization races
+
+All schedule messages must still correspond to their source audit, eligible appointment state and committed interval. A later real interval change supersedes a confirmation or rescheduling message even if the appointment eventually returns to its original interval. A Doctor-only reassignment and unrelated review changes keep the current interval valid. A cancellation makes prior undelivered schedule messages obsolete. Rejection and cancellation messages must still match their committed terminal state.
+
+Selection and execution use the existing appointment, Patient, Account, Guardian and permission write fences. A relevant edit that commits before receipt execution causes a write conflict or suppression on a fresh read. An execution that commits first retains its immutable historical outcome. Recovery reconciles that result after later edits or a lost response. Pending or retryable obsolete notifications are marked suppressed when the delivery processor next evaluates them. Their delivery attempts do not execute again.
+
+Event rows contain internal references, appointment revision, recipient relationship, relevant interval snapshots, UTC occurrence and terminal timestamps, and controlled state. Contact HMAC material is confined to the notification row. Storage omits rendered bodies, full mobile numbers and administrative or clinical details.
+
+## Phase 7.4 planning and recovery
+
+When the scheduler flag is enabled in authorized isolated simulation, the same appointment transaction adds immutable plans for eligible confirmation and interval-changing reschedule offsets. The planner uses the committed audit time and interval. Later worker failures leave those schedules recoverable. The worker can recover Phase 7.3 outbox rows and due event retries under their existing semantics. [Reminder scheduling](APPOINTMENT_REMINDER_SCHEDULING.md) · [Bounded scheduler](NOTIFICATION_SCHEDULER.md)

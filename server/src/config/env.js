@@ -1,4 +1,16 @@
-import { isolatedAdminEnvironment } from '../auth/staff/local-admin.js';
+import {
+  reportingSettings,
+  validReportingSettings,
+} from '../reporting/config.js';
+import {
+  reminderSettings,
+  validReminderSettings,
+} from '../notifications/reminder-policy.js';
+import {
+  isolatedAdminEnvironment,
+  staffWorkflowEnvironment,
+} from '../auth/staff/local-admin.js';
+import { defenseDatabaseName, defenseEnabled } from './defense.js';
 import { isIP } from 'node:net';
 import { config } from 'dotenv';
 import { fileURLToPath } from 'node:url';
@@ -44,8 +56,13 @@ const schema = z
       .trim()
       .refine((value) => !value || secureMongoUri(value))
       .default(''),
+    DEFENSE_MODE: z.enum(['true', 'false']).default('false'),
     MONGODB_DB_NAME: z
-      .enum(['manito_health', 'manito_health_registration_dev'])
+      .enum([
+        'manito_health',
+        'manito_health_registration_dev',
+        defenseDatabaseName,
+      ])
       .default('manito_health'),
     CLIENT_URL: z
       .url({ protocol: /^https?$/ })
@@ -108,6 +125,24 @@ const schema = z
       .string()
       .refine((value) => Boolean(isIP(value)))
       .optional(),
+    NOTIFICATION_MANAGEMENT_ENABLED: z.enum(['true', 'false']).default('false'),
+    NOTIFICATION_MANAGEMENT_MAX_DAYS: z
+      .string()
+      .regex(/^(?:[1-8][0-9]|90|[1-9])$/)
+      .default('90'),
+    APPOINTMENT_EVENT_NOTIFICATIONS_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false'),
+    ...reminderSettings,
+    ...reportingSettings,
+    NOTIFICATION_SMS_MODE: z.string().optional(),
+    NOTIFICATION_LIVE_SMS_ENABLED: z.string().optional(),
+    NOTIFICATION_MAX_ATTEMPTS: z.string().optional(),
+    NOTIFICATION_RETRY_DELAY_FIRST_SECONDS: z.string().optional(),
+    NOTIFICATION_RETRY_DELAY_SECOND_SECONDS: z.string().optional(),
+    NOTIFICATION_PROCESSING_LEASE_SECONDS: z.string().optional(),
+    NOTIFICATION_PROCESSING_BATCH_SIZE: z.string().optional(),
+    NOTIFICATION_SIMULATED_MESSAGE_MAX_LENGTH: z.string().optional(),
     SESSION_SECRET: secret,
     SESSION_COOKIE_NAME: z
       .string()
@@ -135,6 +170,18 @@ const schema = z
       .min(600)
       .max(86400)
       .default(600),
+    APPOINTMENT_SLOT_INTERVAL_MINUTES: z.coerce
+      .number()
+      .int()
+      .min(5)
+      .max(120)
+      .default(15),
+    APPOINTMENT_AVAILABILITY_MAX_DAYS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(31)
+      .default(31),
     AUTH_ACCOUNT_RATE_LIMIT: z.coerce.number().int().min(5).max(200).default(8),
     AUTH_IP_RATE_LIMIT: z.coerce.number().int().min(5).max(500).default(45),
   })
@@ -152,22 +199,33 @@ const schema = z
         path: [name],
         message: 'Invalid authentication configuration',
       });
+    const defense = defenseEnabled(env);
+    if (
+      (env.DEFENSE_MODE === 'true' ||
+        env.MONGODB_DB_NAME === defenseDatabaseName) &&
+      !defense
+    )
+      requireSetting('DEFENSE_MODE');
     if (
       env.GUARDIAN_REVIEW_ENABLED === 'true' &&
-      !isolatedAdminEnvironment(env)
+      !staffWorkflowEnvironment(env)
     )
       requireSetting('GUARDIAN_REVIEW_ENABLED');
     const production = env.NODE_ENV === 'production';
     for (const setting of [
       'ADMIN_LOCAL_PASSWORD_LOGIN',
       'ADMIN_PASSWORD_RESET_ALLOWED',
-      'STAFF_BOOTSTRAP_ALLOWED',
     ]) {
       if (env[setting] === 'true' && !isolatedAdminEnvironment(env))
         requireSetting(setting);
     }
+    if (
+      env.STAFF_BOOTSTRAP_ALLOWED === 'true' &&
+      !staffWorkflowEnvironment(env)
+    )
+      requireSetting('STAFF_BOOTSTRAP_ALLOWED');
     if (env.STAFF_MFA_ENABLED === 'true') {
-      if (!isolatedAdminEnvironment(env)) requireSetting('STAFF_MFA_ENABLED');
+      if (!staffWorkflowEnvironment(env)) requireSetting('STAFF_MFA_ENABLED');
       for (const name of [
         'STAFF_MFA_ENCRYPTION_KEY',
         'STAFF_RECOVERY_KEY',
@@ -272,7 +330,7 @@ const schema = z
       if (env.OTP_PROVIDER === 'simulation') {
         if (
           env.NODE_ENV !== 'development' ||
-          env.MONGODB_DB_NAME !== 'manito_health_registration_dev'
+          (env.MONGODB_DB_NAME !== 'manito_health_registration_dev' && !defense)
         )
           requireSetting('MONGODB_DB_NAME');
       } else {
@@ -288,6 +346,20 @@ const schema = z
           requireSetting('MONGODB_DB_NAME');
       }
     }
+    if (
+      !validReminderSettings(env) ||
+      (env.NOTIFICATION_SCHEDULER_ENABLED === 'true' &&
+        process.env.NODE_ENV !== 'test' &&
+        !defense)
+    )
+      requireSetting('NOTIFICATION_SCHEDULER_ENABLED');
+    if (
+      !validReportingSettings(env) ||
+      (env.REPORTING_ENABLED === 'true' &&
+        process.env.NODE_ENV !== 'test' &&
+        !defense)
+    )
+      requireSetting('REPORTING_ENABLED');
     if (env.SMS_MODE === 'twilio') {
       context.addIssue({
         code: 'custom',
@@ -310,8 +382,18 @@ export function parseEnv(input) {
 
 export function loadEnv() {
   config({
-    path: fileURLToPath(new URL('../../.env', import.meta.url)),
+    path: fileURLToPath(
+      new URL(
+        process.env.MANITO_CONFIG_PROFILE === 'defense'
+          ? '../../.env.defense'
+          : '../../.env',
+        import.meta.url,
+      ),
+    ),
     quiet: true,
   });
-  return parseEnv(process.env);
+  const env = parseEnv(process.env);
+  if (process.env.MANITO_CONFIG_PROFILE === 'defense' && !defenseEnabled(env))
+    throw new Error('Invalid environment settings: DEFENSE_MODE');
+  return env;
 }

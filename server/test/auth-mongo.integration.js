@@ -23,7 +23,10 @@ import {
 } from '../src/auth/session.js';
 import { createVerificationService } from '../src/auth/verification.js';
 import { createSimulationProvider } from '../src/auth/providers/simulation.js';
-import { incrementRateCounter } from '../src/auth/rate-limit.js';
+import {
+  createRateLimiter,
+  incrementRateCounter,
+} from '../src/auth/rate-limit.js';
 import { parseEnv } from '../src/config/env.js';
 import { authRequestId } from '../src/auth/http.js';
 
@@ -209,6 +212,26 @@ try {
   count = await incrementRateCounter(counterKey, 5, now);
   assert.equal(count.count, 1);
   pass('concurrent atomic rate counters, progressive delay and window expiry');
+
+  // Request timestamps can be sampled in the opposite order from MongoDB writes.
+  const ordered = Date.now();
+  let tick = ordered + 1;
+  const limiter = createRateLimiter({
+    secret: verificationSecret,
+    clock: () => tick,
+    accountLimit: 2,
+  });
+  const attempt = () =>
+    limiter.forBinding('accountSecurity', 'synthetic-ordered-guard');
+  assert.deepEqual(await attempt(), { allowed: true, retryAfter: 0 });
+  tick = ordered;
+  assert.deepEqual(await attempt(), { allowed: true, retryAfter: 0 });
+  tick = ordered + 2;
+  assert.deepEqual(await attempt(), { allowed: false, retryAfter: 2 });
+  assert.deepEqual(await attempt(), { allowed: false, retryAfter: 2 });
+  pass(
+    'out-of-order arrival preserves legitimate admissions and actual rate enforcement',
+  );
 
   const delivery = new Map();
   let sequence = 40;

@@ -26,14 +26,16 @@ export class AuthError extends Error {
     this.retryAfter = retryAfter;
   }
 }
-async function call(path, { body, token, method = 'POST' } = {}) {
+async function call(path, { body, token, signal, method = 'POST' } = {}) {
   let response;
   let result;
   try {
     response = await fetch('/api/auth' + path, {
       credentials: 'same-origin',
       cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+        : AbortSignal.timeout(15000),
       headers: {
         Accept: 'application/json',
         ...(body && {
@@ -149,8 +151,12 @@ export async function guardianWrite(path, body) {
   return call(path, { body, token: csrfToken });
 }
 
-export const patientAdminRead = (path) => call(path);
-export async function patientAdminWrite(path, body, method) {
-  const { csrfToken } = await call('/csrf');
-  return call(path, { body, token: csrfToken, method });
+export const patientAdminRead = (path, signal) => call(path, { signal });
+export async function appointmentWrite(path, body, signal) {
+  const { csrfToken } = await call('/csrf', { signal });
+  return call(path, { body, token: csrfToken, signal });
+}
+export async function patientAdminWrite(path, body, method, signal) {
+  const { csrfToken } = await call('/csrf', { signal });
+  return call(path, { body, token: csrfToken, method, signal });
 }

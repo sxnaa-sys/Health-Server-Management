@@ -62,3 +62,7 @@ Under `/api/auth`:
 - `GET /admin/guardian-relationships` lists scoped synthetic requests, with status, search and cursor filters. `GET /admin/guardian-relationships/:id` returns the authorized review projection.
 - `POST /admin/guardian-relationships/:id/approve`, `/reject` and `/revoke` apply audited conditional state changes. Sensitive contact and clinical fields are excluded.
 - `GET /doctor/profile` returns the authenticated Doctor's own professional projection or null when no profile exists.
+
+## Adult-account-first enrollment
+
+New `POST /register` requests use adult self-registration. Existing session-bound Guardian drafts can still complete verified activation before their recorded expiry. After activation, use authenticated Child Appointments intake and staff review for minor registration. [Scope compatibility and workflows](CHILD_APPOINTMENTS_REFINEMENT.md)

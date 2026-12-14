@@ -29,7 +29,12 @@ const upcoming = (row, now) =>
   (row.status === 'approved' &&
     new Date(manilaTimestamp(row.confirmed.date, row.confirmed.time)) > now);
 
-export function AppointmentCard({ row, profile, now }) {
+export function AppointmentCard({
+  row,
+  profile,
+  now,
+  appointmentSection = 'appointments',
+}) {
   const { p } = usePatientCopy();
   return (
     <SectionCard
@@ -52,7 +57,7 @@ export function AppointmentCard({ row, profile, now }) {
       )}
       <PatientLink
         className="mt-3"
-        to={`appointments/${row.id}`}
+        to={`${appointmentSection}/${row.id}`}
         aria-label={`${p('viewAppointment')} ${row.id}`}
       >
         {p('viewAppointment')}
@@ -68,7 +73,7 @@ export function Dashboard({ workspace, now }) {
   const cards = [
     ['appointments', CalendarDays],
     ['records', FolderHeart],
-    ['family', UsersRound],
+    ['child-appointments', UsersRound],
   ];
   return (
     <>
@@ -157,7 +162,11 @@ export function Dashboard({ workspace, now }) {
   );
 }
 
-export function Appointments({ workspace, now }) {
+export function Appointments({
+  workspace,
+  now,
+  appointmentSection = 'appointments',
+}) {
   const { p } = usePatientCopy();
   const [filter, setFilter] = useState('all');
   const rows = workspace
@@ -176,7 +185,7 @@ export function Appointments({ workspace, now }) {
         {p('nav.appointments')}
       </Heading>
       <div className="mh-inline">
-        <PatientLink primary to="appointments/new">
+        <PatientLink primary to={appointmentSection + '/new'}>
           {p('book')}
         </PatientLink>
         <label className="patient-filter">
@@ -201,6 +210,7 @@ export function Appointments({ workspace, now }) {
               key={row.id}
               {...{ row, now }}
               profile={workspace.profile()}
+              appointmentSection={appointmentSection}
             />
           ))}
         </div>
@@ -250,7 +260,13 @@ function Reschedule({ workspace, now, row, run, close }) {
   );
 }
 
-export function AppointmentDetails({ workspace, id, now, run }) {
+export function AppointmentDetails({
+  workspace,
+  id,
+  now,
+  run,
+  appointmentSection = 'appointments',
+}) {
   const { p, stamp } = usePatientCopy();
   const [open, setOpen] = useState(false);
   const row = workspace.getAppointment(id);
@@ -368,7 +384,9 @@ export function AppointmentDetails({ workspace, id, now, run }) {
         </ol>
       </SectionCard>
       <div>
-        <PatientLink to="appointments">{p('nav.appointments')}</PatientLink>
+        <PatientLink to={appointmentSection}>
+          {p('nav.appointments')}
+        </PatientLink>
       </div>
     </>
   );

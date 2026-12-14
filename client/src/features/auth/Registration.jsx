@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button.jsx';
-import { RadioGroup } from '../../components/forms/Selection.jsx';
 import { normalizePhilippineMobile } from '../../utils/phone.js';
 import { useAuthPreview } from './AuthLayout.jsx';
 import { AccountSecurityForm, useFieldFeedback } from './FormSupport.jsx';
@@ -73,13 +72,12 @@ export function Registration() {
   const [serverError, setServerError] = useState('');
   const running = useRef(false);
   const submission = useRef(null);
-  const [path, setPath] = useState('');
   const [step, setStep] = useState(-1);
   const [values, setValues] = useState(initialValues);
   const [dirty, setDirty] = useState(false);
   const [editing, setEditing] = useState(false);
   const stepHeading = useRef(null);
-  const guardian = path === 'guardian';
+  const guardian = false;
   const places = (preview ? demo?.places : backend?.catalog) ?? [];
   const enabled = preview
     ? Boolean(demo)
@@ -137,7 +135,7 @@ export function Registration() {
     event.preventDefault();
     if (!enabled || running.current) return;
     if (step === -1) {
-      if (path) go(0);
+      go(0);
       return;
     }
     if (!feedback.validate()) return;
@@ -231,18 +229,7 @@ export function Registration() {
       )}
       <form noValidate onSubmit={next}>
         <fieldset disabled={!enabled || busy} className="auth-fields">
-          {step === -1 && (
-            <RadioGroup
-              label={t('auth.path')}
-              required
-              value={path}
-              onChange={setPath}
-              options={[
-                { value: 'self', label: t('auth.selfPath') },
-                { value: 'guardian', label: t('auth.guardianPath') },
-              ]}
-            />
-          )}
+          {step === -1 && <p>{t('auth.adultFirst')}</p>}
           {step === 0 && (
             <PersonalInformationForm
               {...{ guardian, values, change, feedback }}
@@ -279,12 +266,7 @@ export function Registration() {
                 {t('auth.back')}
               </Button>
             )}
-            <Button
-              type="submit"
-              variant="primary"
-              loading={busy}
-              disabled={step === -1 && !path}
-            >
+            <Button type="submit" variant="primary" loading={busy}>
               {t(
                 step === 3
                   ? 'auth.requestCode'

@@ -56,7 +56,13 @@ export function ScheduleFields({ workspace, now, value, onChange, error }) {
 }
 
 const fresh = () => ({ type: '', doctor: '', date: '', time: '' });
-export function Booking({ workspace, now, run, setDirty, switchProfile }) {
+export function Booking({
+  workspace,
+  now,
+  run,
+  setDirty,
+  appointmentSection = 'appointments',
+}) {
   const { p } = usePatientCopy();
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
@@ -72,18 +78,12 @@ export function Booking({ workspace, now, run, setDirty, switchProfile }) {
     if (step || result) stepFocus.current?.focus();
   }, [step, result]);
   useEffect(() => () => setDirty(false), [setDirty]);
-  const profiles = workspace.eligible();
-  const selected = profiles.find(({ id }) => id === values.patientId);
+  const selected = workspace.profile();
 
   function setFields(delta) {
     setValues((current) => ({ ...current, ...delta }));
     setError('');
     setDirty(true);
-  }
-  function choosePatient(id) {
-    if (id === values.patientId) return;
-    if ((values.type || values.date) && !window.confirm(p('discard'))) return;
-    setFields({ ...fresh(), patientId: id });
   }
   function move(next) {
     setError('');
@@ -108,7 +108,6 @@ export function Booking({ workspace, now, run, setDirty, switchProfile }) {
       return;
     }
     setDirty(false);
-    switchProfile(response.patientId, true);
     setResult(response);
   }
   if (result)
@@ -125,7 +124,7 @@ export function Booking({ workspace, now, run, setDirty, switchProfile }) {
             ]}
           />
           <div className="mh-inline mt-4">
-            <PatientLink primary to="appointments">
+            <PatientLink primary to={appointmentSection}>
               {p('nav.appointments')}
             </PatientLink>
             <PatientLink to="dashboard">{p('nav.dashboard')}</PatientLink>
@@ -154,10 +153,7 @@ export function Booking({ workspace, now, run, setDirty, switchProfile }) {
           <fieldset className="patient-choice">
             <legend className="sr-only">{p(`step.${step}`)}</legend>
             {(step === 0
-              ? profiles.map(({ id, name, relation }) => [
-                  id,
-                  `${name} · ${p(`relation.${relation}`)} · ${id}`,
-                ])
+              ? [[selected.id, selected.name]]
               : step === 1
                 ? types.map((id) => [id, p(`type.${id}`)])
                 : [
@@ -172,15 +168,11 @@ export function Booking({ workspace, now, run, setDirty, switchProfile }) {
                     type="radio"
                     name={key}
                     checked={values[key] === id}
-                    onChange={() =>
-                      step === 0
-                        ? choosePatient(id)
-                        : setFields(
-                            step === 1
-                              ? { type: id, doctor: '' }
-                              : { doctor: id },
-                          )
-                    }
+                    readOnly={step === 0}
+                    onChange={() => {
+                      if (step === 1) setFields({ type: id, doctor: '' });
+                      if (step === 2) setFields({ doctor: id });
+                    }}
                   />
                   {label}
                 </label>

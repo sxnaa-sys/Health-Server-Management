@@ -84,6 +84,12 @@
     @apply fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-border bg-surface;
     padding-bottom: env(safe-area-inset-bottom);
   }
+  .patient-bottom[data-directory='true'] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) repeat(
+        3,
+        minmax(0, 1fr)
+      );
+  }
   .patient-bottom a,
   .patient-desktop a {
     @apply flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-md px-1 text-center text-small font-semibold text-muted;
@@ -93,6 +99,11 @@
     font-size: clamp(0.69rem, 3.3vw, 0.875rem);
     letter-spacing: -0.012em;
     overflow-wrap: normal;
+  }
+  .patient-bottom[data-directory='true'] a {
+    white-space: normal;
+    overflow-wrap: normal;
+    font-size: clamp(0.69rem, 3vw, 0.875rem);
   }
   .patient-bottom a[aria-current='page'],
   .patient-desktop a[aria-current='page'] {

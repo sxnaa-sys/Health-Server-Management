@@ -446,6 +446,15 @@ try {
     { summary: 'Synthetic dependent summary', sourceVersion: 0 },
     randomUUID(),
   );
+  await assert.rejects(
+    readReleasedSummary(guardian, minorId, minorSummary.id, {
+      guardianPilot: true,
+    }),
+    /denied/,
+  );
+  const shared = await PatientSummary.findById(minorSummary.id);
+  shared.audience = 'PATIENT_AND_GUARDIAN';
+  await shared.save();
   assert.equal(
     (
       await readReleasedSummary(guardian, minorId, minorSummary.id, {

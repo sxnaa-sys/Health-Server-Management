@@ -524,12 +524,14 @@
     "completedAt": "Natapos sa preview · {{time}}"
   },
   "patientWorkspace": {
+    "childNoticeTitle": "Mga abiso para kay {{name}}",
+    "chooseChild": "Pumili ng bata",
     "rhu": "Manito Rural Health Unit",
     "nav": {
       "dashboard": "Tahanan",
       "appointments": "Mga Appointment Ko",
       "records": "Mga Rekord Ko",
-      "family": "Pamilya Ko",
+      "child-appointments": "Mga Appointment ng Bata",
       "profile": "Profile Ko",
       "settings": "Mga Setting",
       "settings/reminders": "Mga Setting sa Paalala sa SMS",
@@ -537,6 +539,7 @@
       "help": "Tulong at Suporta"
     },
     "tab": {
+      "child-appointments": "Appointment ng bata",
       "dashboard": "Tahanan",
       "appointments": "Appointment",
       "records": "Mga Rekord",
@@ -548,8 +551,6 @@
     "desktopNav": "Nabigasyon ng pasyente",
     "skip": "Dumiretso sa nilalaman",
     "exit": "Lumabas sa Preview",
-    "activeProfile": "Kasalukuyang profile ng pasyente",
-    "switchProfile": "Gamitin ang profile na ito",
     "preview": "Preview ng workspace ng pasyente",
     "previewHelp": "Gumamit lamang ng kathang-isip na impormasyon. Mawawala ang mga pagbabago kapag ni-refresh o nilabasan ang preview.",
     "scenario": "Sitwasyon sa preview",
@@ -677,7 +678,7 @@
     "authorized": "Awtorisado",
     "verification": "Hinihintay ang beripikasyon",
     "guardianHelp": "Kailangan ng beripikadong ugnayan at hiwalay na pahintulot para ma-access ang impormasyon ng dependent. Mananatiling nakabinbin ang kahilingan sa preview.",
-    "addDependent": "Humiling na magdagdag ng dependent",
+    "addDependent": "Magparehistro ng bata",
     "first": "Pangalan",
     "last": "Apelyido",
     "birth": "Petsa ng kapanganakan",
@@ -770,10 +771,6 @@
       "records": {
         "title": "Tingnan ang mga pinahintulutang rekord",
         "body": "Gamitin ang Mga Rekord Ko upang makita ang mga buod na pinahintulutan para sa kasalukuyang profile."
-      },
-      "family": {
-        "title": "Pamahalaan ang mga profile ng dependent",
-        "body": "Buksan ang Pamilya Ko upang makita ang mga awtorisadong profile at humiling na beripikahin ang bagong ugnayan."
       },
       "contact": {
         "title": "I-update ang contact",

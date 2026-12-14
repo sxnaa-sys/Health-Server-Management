@@ -6,11 +6,11 @@ import {
   PatientProfile,
 } from '../auth/models.js';
 import { objectId } from '../auth/validation.js';
-import { guardianAllows, permits } from '../auth/guardian/permissions.js';
-import { isolatedAdminEnvironment } from '../auth/staff/local-admin.js';
-import { authorizeDoctor } from './clinical.js';
-import { reason } from './fields.js';
-import { patientAudit } from './identity.js';
+import { guardianAllows } from '../auth/guardian/permissions.js';
+import { staffWorkflowEnvironment } from '../auth/staff/local-admin.js';
+import { authorizeDoctor, releasedSummaryFilter } from './clinical.js';
+import { activeProfile, reason } from './fields.js';
+import { auditPatientRequest, requireRecordPermission } from './identity.js';
 import {
   CareGrant,
   PatientSummary,
@@ -100,7 +100,12 @@ const summaryView = (row) => ({
     Object.fromEntries(
       allowedMeasurements
         .filter((key) => value[key] !== undefined)
-        .map((key) => [key, value[key]]),
+        .map((key) => [
+          key,
+          key === 'bloodPressure' && value[key]
+            ? { systolic: value[key].systolic, diastolic: value[key].diastolic }
+            : value[key],
+        ]),
     ),
   ),
 });
@@ -143,15 +148,10 @@ const profileView = (row, relationship, admin) => ({
       ),
   }),
 });
-const releasedFilter = (access) => ({
-  patientProfileId: access.profile._id,
-  status: 'RELEASED',
-  ...(access.relationship && { audience: 'PATIENT_AND_GUARDIAN' }),
-});
+const releasedFilter = ({ profile, relationship }) =>
+  releasedSummaryFilter(profile._id, Boolean(relationship));
 function audit(req, event, type, id, session, options = {}) {
-  return patientAudit(event, type, id, {
-    actorAccountId: req.principal.userId,
-    requestId: req.requestId,
+  return auditPatientRequest(req, event, type, id, {
     session,
     ...options,
   });
@@ -173,13 +173,14 @@ export function mountReleasedRecords(
   { authenticated, env, managementProof, clock },
 ) {
   const pilot =
-    env.GUARDIAN_REVIEW_ENABLED === 'true' && isolatedAdminEnvironment(env);
+    env.GUARDIAN_REVIEW_ENABLED === 'true' && staffWorkflowEnvironment(env);
   const staffPilot =
-    env.STAFF_MFA_ENABLED === 'true' && isolatedAdminEnvironment(env);
+    env.STAFF_MFA_ENABLED === 'true' && staffWorkflowEnvironment(env);
   const guard = (permission, pilotOnly = false) => [
     ...authenticated,
-    (req, res, next) =>
-      permits(req.principal, permission) && (!pilotOnly || staffPilot)
+    requireRecordPermission(permission),
+    (_req, res, next) =>
+      !pilotOnly || staffPilot
         ? next()
         : sendError(
             res,
@@ -205,7 +206,7 @@ export function mountReleasedRecords(
             'PATIENT_PROFILE',
             undefined,
             undefined,
-            { outcome: 'DENIED' },
+            { outcome: 'DENIED', reasonCode: 'RESOURCE_SCOPE' },
           );
         return sendError(
           res,
@@ -230,16 +231,17 @@ export function mountReleasedRecords(
     );
   async function access(req, scope, session) {
     const profile = requireValue(
-      await PatientProfile.findById(req.params.patient)
+      await PatientProfile.findOne({
+        _id: req.params.patient,
+        ...activeProfile,
+      })
         .select(profileFields)
         .session(session ?? null)
         .lean(),
     );
     const requester = uid(req.principal.userId);
-    // Preserve previously released history for the verified owner after archiving.
     if (idEquals(profile.accountId, requester)) {
       if (session) {
-        if (profile.status === 'ARCHIVED') throw deny();
         requireValue(
           await PatientProfile.findOneAndUpdate(
             {
@@ -307,13 +309,13 @@ export function mountReleasedRecords(
     }
     return { profile, admin: canAdmin, released: canRead, relationship };
   }
-  async function recordAudit(req, scope, id) {
+  async function recordAudit(req, scope, id, type = 'PATIENT_PROFILE') {
     await audit(
       req,
       scope.relationship
         ? 'GUARDIAN_RECORD_ACCESSED'
         : 'RELEASED_RECORD_ACCESSED',
-      'PATIENT_PROFILE',
+      type,
       id,
     );
   }
@@ -324,6 +326,7 @@ export function mountReleasedRecords(
     handle(async (req, res) => {
       const own = await PatientProfile.findOne({
         accountId: req.principal.userId,
+        ...activeProfile,
       })
         .select(profileFields)
         .lean();
@@ -454,7 +457,7 @@ export function mountReleasedRecords(
           .select(safeSummaryFields)
           .lean(),
       );
-      await recordAudit(req, context, row._id);
+      await recordAudit(req, context, row._id, 'SUMMARY');
       return ok(res, {
         ...summaryView(row),
         profile: profileView(context.profile, context.relationship, false),
@@ -511,6 +514,7 @@ export function mountReleasedRecords(
         context,
         res.locals.validated.query.page,
       );
+      await recordAudit(req, context, context.profile._id);
       return ok(res, {
         rows: (await visibleCorrections(context, result.rows)).map(
           correctionView,
@@ -687,13 +691,14 @@ export function mountReleasedRecords(
     }),
   );
   router.get(
-    '/patient/records/family-updates',
+    '/patient/records/guardian-updates',
     ...patient,
     validateRequest('query', empty),
     handle(async (req, res) => {
       if (!pilot) return ok(res, []);
       const rows = await GuardianRelationship.find({
         guardianAccountId: req.principal.userId,
+        intakeReceipt: { $ne: true },
         status: { $in: ['APPROVED', 'REJECTED', 'REVOKED'] },
       })
         .select('reviewedAt revokedAt')

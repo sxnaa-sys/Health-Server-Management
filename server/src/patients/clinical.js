@@ -37,7 +37,13 @@ const ensure = (value) => {
   return value;
 };
 
-export async function authorizeDoctor(principal, profileId, scope, session) {
+export async function authorizeDoctor(
+  principal,
+  profileId,
+  scope,
+  session,
+  { lock = Boolean(session) } = {},
+) {
   const accountId = requirePatientPermission(principal, 'patient:clinical');
   const patientProfileId = safeId(profileId);
   const doctor = ensure(
@@ -46,13 +52,13 @@ export async function authorizeDoctor(principal, profileId, scope, session) {
   // Update the profile and grant in a write transaction so concurrent archiving
   // or revocation cannot commit alongside a clinical write under a stale grant.
   const profileFilter = { _id: patientProfileId, ...activeProfile };
-  const profile = session
+  const profile = lock
     ? await PatientProfile.findOneAndUpdate(
         profileFilter,
         { $inc: { recordVersion: 1 } },
         { session },
       )
-    : await PatientProfile.exists(profileFilter);
+    : await PatientProfile.exists(profileFilter).session(session ?? null);
   ensure(profile);
   const now = new Date();
   const filter = {
@@ -64,13 +70,13 @@ export async function authorizeDoctor(principal, profileId, scope, session) {
     $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }],
   };
   ensure(
-    session
+    lock
       ? await CareGrant.findOneAndUpdate(
           filter,
           { $inc: { __v: 1 } },
           { session },
         )
-      : await CareGrant.exists(filter),
+      : await CareGrant.exists(filter).session(session ?? null),
   );
   return doctor._id;
 }
@@ -83,7 +89,7 @@ export async function clinicalData(
   session,
 ) {
   const data = clinicalInput.parse(input);
-  // Appointment models and authoritative assignments arrive in Phase 6.
+  // Appointment-linked encounters are created by the appointment lifecycle.
   if (kind === 'ENCOUNTER' && data.payload.encounter?.appointmentId)
     throw denied();
   const encounterId = kind === 'VITALS' && data.payload.vitals?.encounterId;
@@ -108,8 +114,17 @@ export async function clinicalData(
 }
 
 export async function readClinicalRecord(principal, profile, id) {
-  await authorizeDoctor(principal, profile, 'READ_CLINICAL', null);
-  const filter = { _id: safeId(id), patientProfileId: safeId(profile) };
+  const doctorId = await authorizeDoctor(
+    principal,
+    profile,
+    'READ_CLINICAL',
+    null,
+  );
+  const filter = {
+    _id: safeId(id),
+    patientProfileId: safeId(profile),
+    $or: [{ status: 'FINALIZED' }, { status: 'DRAFT', doctorId }],
+  };
   const record = ensure(await ClinicalRecord.findOne(filter).lean());
   const latest = record.currentRevision
     ? ensure(
@@ -191,6 +206,7 @@ export async function updateClinicalDraft(
         __v: z.int().nonnegative().parse(editVersion),
       }).session(session),
     );
+    if (record.payload.encounter?.appointmentId) throw denied();
     if (input === null) {
       record.status = 'FINALIZED';
       record.finalizedAt = new Date();
@@ -246,9 +262,11 @@ export async function amendClinicalRecord(
         _id: safeId(id),
         patientProfileId: safeId(profile),
         status: 'FINALIZED',
+        $or: [{ kind: { $ne: 'ENCOUNTER' } }, { doctorId }],
         currentRevision: z.int().nonnegative().parse(version),
       }).session(session),
     );
+    if (record.payload.encounter?.appointmentId) throw denied();
     const data = await clinicalData(
       record.kind,
       input,
@@ -277,7 +295,7 @@ export async function amendClinicalRecord(
       { session },
     );
     const result = await ClinicalRecord.updateOne(
-      { _id: record._id, currentRevision: version },
+      { _id: record._id, status: 'FINALIZED', currentRevision: version },
       { $inc: { currentRevision: 1 } },
       { session },
     );
@@ -293,6 +311,7 @@ export async function amendClinicalRecord(
 
 const summaryInput = z.strictObject({
   sourceVersion: z.int().nonnegative(),
+  audience: z.enum(['PATIENT', 'PATIENT_AND_GUARDIAN']).default('PATIENT'),
   summary: z.string().trim().min(1).max(5000),
   followUp: z.string().trim().max(2000).optional(),
 });
@@ -304,7 +323,8 @@ export async function releasePatientSummary(
   input,
   requestId,
 ) {
-  const { sourceVersion, summary, followUp } = summaryInput.parse(input);
+  const { sourceVersion, summary, followUp, audience } =
+    summaryInput.parse(input);
   return mongoose.connection.transaction(async (session) => {
     const doctorId = await authorizeDoctor(
       principal,
@@ -319,6 +339,7 @@ export async function releasePatientSummary(
         kind: 'ENCOUNTER',
         status: 'FINALIZED',
         currentRevision: sourceVersion,
+        doctorId,
       })
         .select('_id patientProfileId')
         .session(session),
@@ -339,6 +360,7 @@ export async function releasePatientSummary(
           sourceVersion,
           summary,
           followUp,
+          audience,
           status: 'RELEASED',
           releasedAt: new Date(),
           previousSummaryId: previous?._id,
@@ -375,6 +397,7 @@ export async function withdrawPatientSummary(
         {
           _id: safeId(id),
           patientProfileId: safeId(profile),
+          doctorId,
           status: 'RELEASED',
         },
         {
@@ -409,7 +432,8 @@ export async function readReleasedSummary(
       .select('accountId dateOfBirth status')
       .lean(),
   );
-  if (!ownsProfile(principal, patient)) {
+  const owner = ownsProfile(principal, patient);
+  if (!owner) {
     const relationship =
       principal?.role === 'PATIENT'
         ? await GuardianRelationship.findOne({
@@ -432,10 +456,17 @@ export async function readReleasedSummary(
   return ensure(
     await PatientSummary.findOne({
       _id: safeId(id),
-      patientProfileId: patient._id,
-      status: 'RELEASED',
+      ...releasedSummaryFilter(patient._id, !owner),
     })
-      .select('summary followUp releasedAt sourceVersion')
+      .select('summary followUp releasedAt')
       .lean(),
   );
+}
+
+export function releasedSummaryFilter(patientProfileId, guardian) {
+  return {
+    patientProfileId,
+    status: 'RELEASED',
+    ...(guardian && { audience: 'PATIENT_AND_GUARDIAN' }),
+  };
 }

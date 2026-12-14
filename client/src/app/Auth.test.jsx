@@ -220,25 +220,14 @@ describe('public auth screens', () => {
     ).not.toBeInTheDocument();
   });
 
-  async function startRegistration(guardian = false) {
+  async function startRegistration() {
     show('/register?preview=1');
-    const path = await enabled(
-      guardian ? /Register for a minor/ : /Register for myself/,
-      'radio',
-    );
-    await userEvent.click(path);
-    await click('Continue');
+    await userEvent.click(await enabled('Continue', 'button'));
   }
-  async function personal(guardian) {
-    if (guardian) {
-      change('guardianfirst', 'Ana');
-      change('guardianlast', 'Dela-Cruz');
-      change('guardianbirth', '1983-01-01');
-      change('relationship', 'mother');
-    }
+  async function personal() {
     change('patientfirst', 'Niña');
     change('patientlast', 'Dela-Cruz');
-    change('patientbirth', guardian ? '2020-01-01' : '1985-01-01');
+    change('patientbirth', '1985-01-01');
     await click('Continue');
   }
   async function contact() {
@@ -359,8 +348,7 @@ describe('public auth screens', () => {
         return reply(draft);
       });
     show('/register');
-    await userEvent.click(await enabled(/Register for myself/, 'radio'));
-    await click('Continue');
+    await userEvent.click(await enabled('Continue', 'button'));
     await personal();
     await contact();
     await security();
@@ -396,33 +384,17 @@ describe('public auth screens', () => {
     ).toHaveLength(1);
   });
 
-  it('supports the guardian path, shared address and separate authority acknowledgment', async () => {
-    await startRegistration(true);
-    await personal(true);
-    const shared = screen.getByRole('checkbox', { name: /guardian’s address/ });
-    expect(shared).toBeChecked();
-    await userEvent.click(shared);
+  it('directs adults to create their own account before registering a child', async () => {
+    show('/register?preview=1');
     expect(
-      screen.getByRole('group', { name: 'Minor’s residential address' }),
+      await screen.findByText(/use Child Appointments to register a child/),
     ).toBeVisible();
-    await userEvent.click(shared);
-    await contact();
-    await security();
     expect(
-      screen.getByRole('checkbox', { name: /authorized to register/ }),
-    ).not.toBeChecked();
-    expect(screen.getByText(/Ana Dela-Cruz/)).toBeVisible();
-    await userEvent.click(
-      screen.getByRole('checkbox', { name: /read the Privacy Notice/ }),
-    );
-    await userEvent.click(
-      screen.getByRole('checkbox', { name: /agree to the Terms/ }),
-    );
-    await click('Continue to verification');
-    expect(
-      screen.getByRole('checkbox', { name: /authorized to register/ }),
-    ).toHaveFocus();
-    expect(screen.queryByText(/Development code:/)).not.toBeInTheDocument();
+      screen.queryByRole('radio', { name: /Register for a minor/ }),
+    ).toBeNull();
+    await userEvent.click(await enabled('Continue', 'button'));
+    expect(screen.getByLabelText(/^First name/)).toBeVisible();
+    expect(screen.queryByLabelText(/guardian.*first name/i)).toBeNull();
   });
 
   it('warns before abandoning a draft and preserves it through language changes', async () => {
@@ -440,7 +412,7 @@ describe('public auth screens', () => {
     confirmation.mockReturnValue(true);
     await click('Bumalik');
     expect(
-      screen.getByRole('group', { name: /Sino ang ipaparehistro/ }),
+      screen.getByText(/Gumawa at mag-verify ng sarili mong account/),
     ).toBeVisible();
   });
 

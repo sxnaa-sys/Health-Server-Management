@@ -524,12 +524,14 @@
     "completedAt": "Finalized in preview · {{time}}"
   },
   "patientWorkspace": {
+    "childNoticeTitle": "Updates for {{name}}",
+    "chooseChild": "Choose a child",
     "rhu": "Manito Rural Health Unit",
     "nav": {
       "dashboard": "Home",
       "appointments": "My Appointments",
       "records": "My Records",
-      "family": "My Family",
+      "child-appointments": "Child Appointments",
       "profile": "My Profile",
       "settings": "Settings",
       "settings/reminders": "SMS Reminder Preferences",
@@ -537,6 +539,7 @@
       "help": "Help & Support"
     },
     "tab": {
+      "child-appointments": "Child visits",
       "dashboard": "Home",
       "appointments": "Appointments",
       "records": "Records",
@@ -548,8 +551,6 @@
     "desktopNav": "Patient navigation",
     "skip": "Skip to content",
     "exit": "Exit Preview",
-    "activeProfile": "Active patient profile",
-    "switchProfile": "Switch to this profile",
     "preview": "Patient workspace preview",
     "previewHelp": "Use fictional information only. Changes are cleared on refresh or exit.",
     "scenario": "Preview scenario",
@@ -677,7 +678,7 @@
     "authorized": "Authorized",
     "verification": "Pending verification",
     "guardianHelp": "Dependent access requires a verified relationship and separate authorization. Requests stay pending in this preview.",
-    "addDependent": "Request to add a dependent",
+    "addDependent": "Register a child",
     "first": "First name",
     "last": "Last name",
     "birth": "Date of birth",
@@ -690,7 +691,7 @@
     "correct": "Request a correction",
     "correctionHelp": "Submit a sample correction request for review. Verified information stays in place.",
     "correctionPending": "Correction request awaiting review",
-    "recordsHelp": "See personal information and summaries released for the active profile.",
+    "recordsHelp": "See personal information and summaries released to your account.",
     "historyCount_one": "{{count}} appointment in this preview",
     "historyCount_other": "{{count}} appointments in this preview",
     "releasedSummary": "Released consultation summary",
@@ -769,11 +770,7 @@
       },
       "records": {
         "title": "View released records",
-        "body": "Use My Records to see summaries released for your active profile."
-      },
-      "family": {
-        "title": "Manage dependent profiles",
-        "body": "Open My Family to view authorized profiles and request a new relationship for verification."
+        "body": "Use My Records to see summaries released to your account."
       },
       "contact": {
         "title": "Update contact information",

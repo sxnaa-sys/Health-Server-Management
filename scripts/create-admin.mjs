@@ -1,3 +1,9 @@
+import mongoose from 'mongoose';
+import {
+  defenseEnabled,
+  verifyDefenseDatabase,
+} from '../server/src/config/defense.js';
+import { inspectDefenseIndexes } from '../server/src/config/defense-indexes.js';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { stdin, stdout } from 'node:process';
@@ -25,7 +31,8 @@ async function main() {
     throw new Error('Run interactively without credential arguments.');
   const env = loadEnv();
   const localOnly = localAdminPasswordEnabled(env);
-  if (!isolatedAdminEnvironment(env))
+  const defense = defenseEnabled(env);
+  if (!isolatedAdminEnvironment(env) && !(defense && !recovery))
     throw new Error(
       'Administrator maintenance requires the isolated loopback development database.',
     );
@@ -86,6 +93,14 @@ async function main() {
   }
   try {
     await connectDatabase(env);
+    if (
+      defense &&
+      (!(await verifyDefenseDatabase(env, mongoose.connection.db)) ||
+        (await inspectDefenseIndexes(mongoose.connection.db)).some(
+          ({ status }) => status !== 'compatible',
+        ))
+    )
+      throw new Error('Defense target is not ready');
     if (recovery) {
       await recoverAdministratorPassword(input, {
         allowLocalPassword: localOnly,

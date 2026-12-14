@@ -9,6 +9,7 @@ import {
   operationalCalendarDate,
 } from '../../utils/date-time.js';
 import { patientAdminRead, patientAdminWrite } from '../auth/login-api.js';
+import { useSession } from '../auth/SessionProvider.jsx';
 
 export const healthRoot = '/patient/records';
 const clinical = ['SUMMARY', 'HISTORY', 'VITALS'];
@@ -53,8 +54,15 @@ export function errorKey(error) {
             : 'failed')
   );
 }
-export function useHealthData(url, revision = 0) {
-  const [state, setState] = useState({});
+export function useHealthData(url, revision = 0, { retainData = false } = {}) {
+  const { refresh } = useSession() ?? {};
+  const [state, setState] = useState({ url, revision });
+  if (state.url !== url || state.revision !== revision)
+    setState({
+      url,
+      revision,
+      data: retainData && state.url === url ? state.data : undefined,
+    });
   useEffect(() => {
     if (!url) return;
     let active = true,
@@ -66,7 +74,10 @@ export function useHealthData(url, revision = 0) {
           if (active && turn === sequence) setState({ url, revision, data });
         },
         (error) => {
-          if (active && turn === sequence) setState({ url, revision, error });
+          if (active && turn === sequence) {
+            setState({ url, revision, error });
+            if (error.status === 401) refresh?.(true);
+          }
         },
       );
     }
@@ -83,7 +94,7 @@ export function useHealthData(url, revision = 0) {
       window.removeEventListener('focus', focus);
       document.removeEventListener('visibilitychange', focus);
     };
-  }, [url, revision]);
+  }, [url, revision, refresh]);
   return url && state.url === url && state.revision === revision ? state : {};
 }
 export function HealthResult({ state, children }) {
@@ -329,7 +340,7 @@ function SummaryList({ url, section, id }) {
     </HealthResult>
   );
 }
-function Corrections({ url, overview, summary, onLoss }) {
+function Corrections({ url, overview, summary }) {
   const { copy, t, date } = useHealthCopy();
   const [page, setPage] = useState(1);
   const [apiPage, setApiPage] = useState(1);
@@ -345,6 +356,7 @@ function Corrections({ url, overview, summary, onLoss }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState();
   const [notice, setNotice] = useState(false);
+  const { refresh: refreshSession } = useSession() ?? {};
   const submission = useRef(crypto.randomUUID());
   const queue = useHealthData(url + '/corrections?page=' + page, revision);
   const isClinical = clinical.includes(category);
@@ -377,8 +389,7 @@ function Corrections({ url, overview, summary, onLoss }) {
       setPage(1);
       refresh(revision + 1);
     } catch (failure) {
-      if (failure.status === 401) onLoss();
-      setError(failure);
+      onFailure(failure);
     } finally {
       setBusy(false);
     }
@@ -393,11 +404,20 @@ function Corrections({ url, overview, summary, onLoss }) {
       });
       refresh(revision + 1);
     } catch (failure) {
-      setError(failure);
+      onFailure(failure);
     } finally {
       setBusy(false);
     }
   }
+  function onFailure(failure) {
+    setError(failure);
+    if (failure.status === 401) refreshSession?.(true);
+    if ([401, 403, 404].includes(failure.status)) refresh(revision + 1);
+  }
+  const accessFailure = [queue.error, error].find((failure) =>
+    [401, 403, 404].includes(failure?.status),
+  );
+  if (accessFailure) return <p role="alert">{t(errorKey(accessFailure))}</p>;
   return (
     <SectionCard title={copy('corrections')}>
       {notice && <p role="status">{copy('requestSent')}</p>}
@@ -520,12 +540,14 @@ function Corrections({ url, overview, summary, onLoss }) {
     </SectionCard>
   );
 }
-export function HealthNotifications({ profileId }) {
+export function HealthNotifications({ profileId, name, showGuardianUpdates }) {
   const { copy, date } = useHealthCopy();
   const records = useHealthData(
     profileId ? healthRoot + '/' + profileId + '/notifications' : null,
   );
-  const family = useHealthData(healthRoot + '/family-updates');
+  const updates = useHealthData(
+    showGuardianUpdates ? healthRoot + '/guardian-updates' : null,
+  );
   function render(rows) {
     return (
       <ul className="divide-y divide-border">
@@ -535,15 +557,20 @@ export function HealthNotifications({ profileId }) {
               <Link
                 className="underline"
                 to={healthRoot + '/consultations/' + summaryId}
+                state={{ recordsProfileId: profileId }}
               >
                 {copy(kind)}
               </Link>
             ) : kind === 'CORRECTION_UPDATED' ? (
-              <Link className="underline" to={healthRoot + '/corrections'}>
+              <Link
+                className="underline"
+                to={healthRoot + '/corrections'}
+                state={{ recordsProfileId: profileId }}
+              >
                 {copy(kind)}
               </Link>
             ) : (
-              <Link className="underline" to="/patient/family">
+              <Link className="underline" to="/patient/child-appointments">
                 {copy(kind)}
               </Link>
             )}
@@ -554,7 +581,9 @@ export function HealthNotifications({ profileId }) {
     );
   }
   return (
-    <SectionCard title={copy('healthUpdates')}>
+    <SectionCard
+      title={name ? copy('profileUpdates', { name }) : copy('healthUpdates')}
+    >
       {profileId && (
         <HealthResult state={records}>
           {(rows) =>
@@ -566,7 +595,9 @@ export function HealthNotifications({ profileId }) {
           }
         </HealthResult>
       )}
-      <HealthResult state={family}>{render}</HealthResult>
+      {showGuardianUpdates && (
+        <HealthResult state={updates}>{render}</HealthResult>
+      )}
     </SectionCard>
   );
 }
@@ -601,14 +632,16 @@ function Dashboard({ overview }) {
     </SectionCard>
   );
 }
-export function useRecordsProfile(activeId) {
+export function useRecordsProfile(initialId) {
   const state = useHealthData(healthRoot + '/profiles');
-  const [chosen, setChosen] = useState();
-  const explicit = chosen?.activeId === activeId ? chosen?.id : activeId;
+  const [chosen, select] = useState(initialId);
   const profile =
-    state.data?.find((row) => row.id === explicit) ??
-    (!explicit ? state.data?.find((row) => row.kind === 'own') : undefined);
-  return { state, profile, select: (id) => setChosen({ id, activeId }) };
+    state.data?.find((row) => row.id === chosen) ??
+    (chosen === undefined
+      ? state.data?.find((row) => row.kind === 'own')
+      : undefined);
+  if (chosen && (state.error || (state.data && !profile))) select('');
+  return { state, profile, select };
 }
 export function HealthRecords({ route, selection, summaryQuery }) {
   const { copy } = useHealthCopy();
@@ -704,12 +737,7 @@ export function HealthRecords({ route, selection, summaryQuery }) {
                   <p>{copy('scopeLimited')}</p>
                 )
               ) : section === 'corrections' ? (
-                <Corrections
-                  url={url}
-                  overview={data}
-                  summary={summaryQuery}
-                  onLoss={() => choose('')}
-                />
+                <Corrections url={url} overview={data} summary={summaryQuery} />
               ) : data.released ? (
                 <SummaryList {...{ url, section, id }} />
               ) : (

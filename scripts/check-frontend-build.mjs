@@ -33,6 +33,7 @@ const developmentMarkers = [
   'ACC-DEMO-',
   'Private synthetic draft',
   'mongodb+srv://',
+  'CHECKPOINT_PRIVATE_CATEGORY_805',
 ];
 for (const marker of developmentMarkers) {
   assert(

@@ -12,7 +12,7 @@ import {
   Dashboard,
 } from './Appointments.jsx';
 import {
-  Family,
+  ChildRegistration,
   Help,
   Notifications,
   Profile,
@@ -49,7 +49,6 @@ export default function PatientPreview() {
     main.current?.parentElement?.scrollIntoView?.({ block: 'start' });
   }, [location.pathname]);
   const workspace = mode === 'empty' ? empty : populated;
-  const profile = workspace.profile();
   const isClosed = closedEntries.has(location.key);
   useEffect(() => {
     if (!isClosed) visited.current.add(location.key);
@@ -70,16 +69,6 @@ export default function PatientPreview() {
   function guard() {
     return !dirty || window.confirm(p('discard'));
   }
-  function switchProfile(next, submitted = false, destination) {
-    if (next !== profile.id && !submitted && !guard()) return;
-    if (!workspace.switchProfile(next)) return;
-    setDirty(false);
-    setMessage('');
-    if (!submitted) {
-      update((value) => value + 1);
-      if (destination || id) navigate(`${base}/${destination || 'dashboard'}`);
-    } else setNow(new Date());
-  }
   function exit() {
     if (!guard()) return;
     for (const key of visited.current)
@@ -88,7 +77,10 @@ export default function PatientPreview() {
     navigate('/', { replace: true });
   }
   function run(method, ...args) {
-    const result = workspace[method](...args);
+    return runFor(workspace, method, ...args);
+  }
+  function runFor(scope, method, ...args) {
+    const result = scope[method](...args);
     setNow(new Date());
     if (
       !result?.error &&
@@ -111,7 +103,7 @@ export default function PatientPreview() {
     'dashboard',
     'appointments',
     'records',
-    'family',
+    'child-appointments',
     'notifications',
     'profile',
     'settings',
@@ -121,9 +113,9 @@ export default function PatientPreview() {
     known.includes(section) &&
     !extra &&
     (!id ||
-      ['appointments', 'records'].includes(section) ||
+      ['appointments', 'records', 'child-appointments'].includes(section) ||
       (section === 'settings' && id === 'reminders'));
-  const props = { workspace, now, run, id, switchProfile, exit };
+  const props = { workspace, now, run, id, exit };
   const booking = section === 'appointments' && id === 'new';
   const pages = {
     dashboard: <Dashboard {...props} />,
@@ -135,8 +127,28 @@ export default function PatientPreview() {
       <Appointments {...props} />
     ),
     records: <Records {...props} />,
-    family: <Family {...props} />,
-    notifications: <Notifications {...props} />,
+    'child-appointments': (
+      <PreviewChildAppointments
+        key={mode}
+        {...{ workspace, now, id, guard, navigate, run, runFor, setDirty }}
+      />
+    ),
+    notifications: (
+      <>
+        <Notifications {...props} />
+        {workspace.eligibleChildren().map(({ id }) => {
+          const child = workspace.forChild(id);
+          return (
+            <Notifications
+              key={id}
+              child
+              workspace={child}
+              run={(...args) => runFor(child, ...args)}
+            />
+          );
+        })}
+      </>
+    ),
     profile: <Profile {...props} />,
     settings: <Settings {...props} reminders={id === 'reminders'} />,
     help: <Help />,
@@ -175,20 +187,6 @@ export default function PatientPreview() {
             <p className="font-bold">{p('preview')}</p>
             <p className="text-muted">{p('previewHelp')}</p>
           </div>
-          <label className="patient-filter">
-            {p('activeProfile')}
-            <select
-              className="mh-control"
-              value={profile.id}
-              onChange={(event) => switchProfile(event.target.value)}
-            >
-              {workspace.eligible().map(({ id, name, relation }) => (
-                <option key={id} value={id}>
-                  {p(`relation.${relation}`)} · {name}
-                </option>
-              ))}
-            </select>
-          </label>
           <label className="patient-filter">
             {p('scenario')}
             <select
@@ -236,7 +234,7 @@ export default function PatientPreview() {
           />
         ) : (
           <div
-            key={`${location.pathname}-${version}`}
+            key={`${section === 'child-appointments' ? section : location.pathname}-${version}`}
             className="mh-stack min-w-0"
           >
             {pages[section]}
@@ -245,5 +243,68 @@ export default function PatientPreview() {
       </main>
       <PatientNavigation small {...{ base, p }} />
     </div>
+  );
+}
+
+function PreviewChildAppointments({
+  workspace,
+  now,
+  id,
+  guard,
+  navigate,
+  run,
+  runFor,
+  setDirty,
+}) {
+  const { p } = usePatientCopy();
+  const { state } = useLocation();
+  const [selected, choose] = useState(state?.childProfileId ?? '');
+  const child = workspace.forChild(selected);
+  const appointmentSection = 'child-appointments';
+  const props = {
+    workspace: child,
+    now,
+    id,
+    appointmentSection,
+    run: (...args) => runFor(child, ...args),
+  };
+  return (
+    <>
+      <Heading description={p('guardianHelp')}>
+        {p('nav.child-appointments')}
+      </Heading>
+      <ChildRegistration run={run} />
+      <label className="patient-filter">
+        {p('chooseChild')}
+        <select
+          className="mh-control"
+          value={selected}
+          onChange={(event) => {
+            if (!guard()) return;
+            choose(event.target.value);
+            setDirty(false);
+            navigate(base + '/child-appointments', { replace: true });
+          }}
+        >
+          <option value="">{p('chooseChild')}</option>
+          {workspace.eligibleChildren().map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {child && (
+        <div key={selected + ':' + id} className="mh-stack">
+          {id === 'new' ? (
+            <Booking {...props} setDirty={setDirty} />
+          ) : id ? (
+            <AppointmentDetails {...props} />
+          ) : (
+            <Appointments {...props} />
+          )}
+        </div>
+      )}
+    </>
   );
 }

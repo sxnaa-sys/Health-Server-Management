@@ -85,7 +85,7 @@ const patientPaths = new Set([
   '/patient/appointments',
   '/patient/appointments/new',
   '/patient/records',
-  '/patient/family',
+  '/patient/child-appointments',
   '/patient/notifications',
   '/patient/profile',
   '/patient/settings',
@@ -94,7 +94,10 @@ const patientPaths = new Set([
   '/patient/help',
 ]);
 export function patientDestination(value) {
-  return patientPaths.has(value) ? value : '/patient/dashboard';
+  return patientPaths.has(value) ||
+    /^\/patient\/appointments\/MH-A-\d{6,16}$/.test(value)
+    ? value
+    : '/patient/dashboard';
 }
 
 export const staffDestination = (role) =>

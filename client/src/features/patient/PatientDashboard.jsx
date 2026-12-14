@@ -14,7 +14,7 @@ import { Card, SectionCard } from '../../components/Card.jsx';
 const shortcuts = [
   ['appointments', CalendarDays],
   ['records', FolderHeart],
-  ['family', UsersRound],
+  ['child-appointments', UsersRound],
   ['notifications', Bell],
 ];
 

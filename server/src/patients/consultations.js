@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { doctorAssigned } from '../auth/guardian/permissions.js';
+import { Appointment } from '../appointments/models.js';
 import { DoctorProfile, PatientProfile } from '../auth/models.js';
 import { manilaDate } from '../auth/policy.js';
 import { birthDate, objectId } from '../auth/validation.js';
-import { permits } from '../auth/guardian/permissions.js';
-import { isolatedAdminEnvironment } from '../auth/staff/local-admin.js';
+import { staffWorkflowEnvironment } from '../auth/staff/local-admin.js';
 import { sendError } from '../middleware/errors.js';
 import { validateRequest } from '../validators/request.js';
 import { authorizeDoctor } from './clinical.js';
@@ -15,7 +16,7 @@ import {
   reason,
   validBirth,
 } from './fields.js';
-import { patientAudit } from './identity.js';
+import { patientAudit, requireRecordPermission } from './identity.js';
 import {
   CareGrant,
   ClinicalAmendment,
@@ -110,10 +111,51 @@ const ok = (res, data) => res.json({ ok: true, data });
 const audit = (req, event, id, session, options = {}) =>
   patientAudit(event, 'CLINICAL_RECORD', id, {
     actorAccountId: req.principal.userId,
+    actorRole: req.principal.role,
     requestId: req.requestId,
     session,
     ...options,
   });
+
+export async function createEncounterDraft(
+  req,
+  {
+    patientProfileId,
+    doctorId,
+    entryKey,
+    encounterSource,
+    appointmentId,
+    encounteredAt,
+  },
+  session,
+) {
+  const historical = encounterSource === 'HISTORICAL_PAPER';
+  const [record] = await ClinicalRecord.create(
+    [
+      {
+        patientProfileId,
+        doctorId,
+        entryKey,
+        kind: 'ENCOUNTER',
+        status: 'DRAFT',
+        source: historical ? 'PAPER_TRANSCRIPTION' : 'CLINICIAN',
+        payload: {
+          encounter: { encounterSource, appointmentId, encounteredAt },
+        },
+        ...(historical && {
+          paper: {
+            encodedAt: new Date(),
+            encodedBy: doctorId,
+            transcriptionStatus: 'TRANSCRIBED',
+          },
+        }),
+      },
+    ],
+    { session },
+  );
+  await audit(req, 'CLINICAL_CREATED', record._id, session);
+  return record;
+}
 
 async function access(req, { session, write = false } = {}) {
   const record = get(
@@ -176,9 +218,18 @@ async function referencedVitals(patient, references = [], session) {
 }
 function toStored(value, original) {
   const { paper, ...fields } = value;
-  const historical =
-    original?.payload.encounter.encounterSource === 'HISTORICAL_PAPER';
+  const encounter = original.payload.encounter;
+  const historical = encounter.encounterSource === 'HISTORICAL_PAPER';
   if (historical !== Boolean(paper)) throw invalid();
+  if (encounter.appointmentId) {
+    if (
+      fields.encounteredAt &&
+      +new Date(fields.encounteredAt) !== +encounter.encounteredAt
+    )
+      throw invalid();
+    fields.encounteredAt = encounter.encounteredAt;
+    fields.appointmentId = encounter.appointmentId;
+  }
   return {
     payload: {
       encounter: {
@@ -193,19 +244,14 @@ function toStored(value, original) {
     },
   };
 }
-function verifyFinal(value) {
+function verifyFinal(value, now = Date.now()) {
   const encounter = value.payload.encounter;
-  if (encounter.encounterSource === 'APPOINTMENT' || encounter.appointmentId)
-    throw invalid();
   if (
     encounter.encounterSource !== 'HISTORICAL_PAPER' &&
     !encounter.encounteredAt
   )
     throw invalid();
-  if (
-    encounter.encounteredAt &&
-    +new Date(encounter.encounteredAt) > Date.now()
-  )
+  if (encounter.encounteredAt && +new Date(encounter.encounteredAt) > now)
     throw invalid();
   if (
     ![
@@ -298,7 +344,9 @@ async function details(req) {
         'patientId firstName middleName lastName suffix dateOfBirth sex status',
       )
       .lean(),
-    DoctorProfile.findById(record.doctorId).select('displayName').lean(),
+    DoctorProfile.findById(record.doctorId)
+      .select('accountId archivedAt displayName')
+      .lean(),
     referencedVitals(
       record.patientProfileId,
       revision.payload.encounter.vitalRefs,
@@ -311,6 +359,17 @@ async function details(req) {
         ...current(new Date()),
       }),
   ]);
+  const link = record.payload.encounter.appointmentId;
+  const appointment =
+    link && owner && !doctor?.archivedAt
+      ? await Appointment.findOne({
+          _id: link,
+          patientId: record.patientProfileId,
+        })
+          .select('appointmentId doctorId')
+          .maxTimeMS(maxTimeMS)
+          .lean()
+      : undefined;
   await audit(req, 'CLINICAL_ACCESSED', record._id);
   return {
     id: record._id,
@@ -324,6 +383,9 @@ async function details(req) {
     abandonedAt: record.abandonedAt,
     abandonedReason: owner ? record.abandonedReason : undefined,
     canWrite: Boolean(grant),
+    appointment: doctorAssigned(req.principal, doctor, appointment)
+      ? appointment.appointmentId
+      : undefined,
     clinical: clinicalProjection(revision),
     vitals,
   };
@@ -618,13 +680,17 @@ function verifySelectedVitals(selected, encounter) {
     throw invalid();
 }
 
-export function mountConsultations(router, { authenticated, env }) {
+export function mountConsultations(
+  router,
+  { authenticated, env, clock = Date.now },
+) {
   const pilot =
-    env.STAFF_MFA_ENABLED === 'true' && isolatedAdminEnvironment(env);
+    env.STAFF_MFA_ENABLED === 'true' && staffWorkflowEnvironment(env);
   const guard = [
     ...authenticated,
-    (req, res, next) =>
-      permits(req.principal, 'patient:clinical') && pilot
+    requireRecordPermission('patient:clinical'),
+    (_req, res, next) =>
+      pilot
         ? next()
         : sendError(
             res,
@@ -645,8 +711,10 @@ export function mountConsultations(router, { authenticated, env }) {
         if (error.status === 404)
           await patientAudit('ACCESS_DENIED', 'CLINICAL_RECORD', undefined, {
             actorAccountId: req.principal.userId,
+            actorRole: req.principal.role,
             requestId: req.requestId,
             outcome: 'DENIED',
+            reasonCode: 'RESOURCE_SCOPE',
           });
         return sendError(
           res,
@@ -771,27 +839,14 @@ export function mountConsultations(router, { authenticated, env }) {
             throw conflict();
           return { id: existing.id };
         }
-        const historical = input.source === 'HISTORICAL_PAPER';
-        const [record] = await ClinicalRecord.create(
-          [
-            {
-              ...filter,
-              kind: 'ENCOUNTER',
-              status: 'DRAFT',
-              source: historical ? 'PAPER_TRANSCRIPTION' : 'CLINICIAN',
-              payload: { encounter: { encounterSource: input.source } },
-              ...(historical && {
-                paper: {
-                  encodedAt: new Date(),
-                  encodedBy: doctorId,
-                  transcriptionStatus: 'TRANSCRIBED',
-                },
-              }),
-            },
-          ],
-          { session },
+        const record = await createEncounterDraft(
+          req,
+          {
+            ...filter,
+            encounterSource: input.source,
+          },
+          session,
         );
-        await audit(req, 'CLINICAL_CREATED', record._id, session);
         return { id: record.id };
       });
       return ok(res, result);
@@ -846,8 +901,10 @@ export function mountConsultations(router, { authenticated, env }) {
             if (record.status !== 'DRAFT' || record.__v !== input.version)
               throw conflict();
             const finalize = action === 'finalize';
+            if (!finalize && record.payload.encounter.appointmentId)
+              throw conflict();
             if (finalize) {
-              verifyFinal(record);
+              verifyFinal(record, clock());
               await referencedVitals(
                 record.patientProfileId,
                 record.payload.encounter.vitalRefs,
@@ -950,7 +1007,7 @@ export function mountConsultations(router, { authenticated, env }) {
         )
           throw conflict();
         const stored = toStored(input.clinical, record);
-        verifyFinal(stored);
+        verifyFinal(stored, clock());
         await referencedVitals(
           record.patientProfileId,
           input.clinical.vitalRefs,
@@ -973,7 +1030,11 @@ export function mountConsultations(router, { authenticated, env }) {
           { session },
         );
         const update = await ClinicalRecord.updateOne(
-          { _id: record._id, currentRevision: input.version },
+          {
+            _id: record._id,
+            status: 'FINALIZED',
+            currentRevision: input.version,
+          },
           { $inc: { currentRevision: 1 } },
           { session },
         );
@@ -1092,6 +1153,7 @@ export function mountConsultations(router, { authenticated, env }) {
       await draft.save({ session });
       await patientAudit('SUMMARY_DRAFT_SAVED', 'SUMMARY', draft._id, {
         actorAccountId: req.principal.userId,
+        actorRole: req.principal.role,
         requestId: req.requestId,
         session,
       });
@@ -1168,6 +1230,7 @@ export function mountConsultations(router, { authenticated, env }) {
                 await live.save({ session });
                 await patientAudit('SUMMARY_WITHDRAWN', 'SUMMARY', live._id, {
                   actorAccountId: req.principal.userId,
+                  actorRole: req.principal.role,
                   requestId: req.requestId,
                   session,
                   actionReason: 'CLINICAL_CORRECTION',
@@ -1202,6 +1265,7 @@ export function mountConsultations(router, { authenticated, env }) {
               row._id,
               {
                 actorAccountId: req.principal.userId,
+                actorRole: req.principal.role,
                 requestId: req.requestId,
                 session,
                 actionReason: input.reason,

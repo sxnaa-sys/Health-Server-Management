@@ -260,6 +260,14 @@ const clinicalFields = {
   payload: { type: payload, required: true },
   paper: provenance,
 };
+export const encounterAppointmentIndex = {
+  key: { 'payload.encounter.appointmentId': 1 },
+  unique: true,
+  partialFilterExpression: {
+    kind: 'ENCOUNTER',
+    'payload.encounter.appointmentId': { $type: 'objectId' },
+  },
+};
 export const ClinicalRecord = model(
   'ClinicalRecord',
   'patient_clinical_records',

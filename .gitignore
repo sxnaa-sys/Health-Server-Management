@@ -18,3 +18,19 @@ patient-exports/
 database-exports/
 *.bson
 *.archive
+
+# Local data, recovery material, and browser/test output
+.tmp/
+backups/
+database-backups/
+*.dump
+*.bson.gz
+*.archive.gz
+*.tar.gz
+test-results/
+playwright-report/
+blob-report/
+*.har
+storage-state.json
+fixture-access.json
+private-state.json

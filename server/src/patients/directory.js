@@ -9,7 +9,6 @@ import {
 } from '../auth/models.js';
 import { birthDate, loginPassword, objectId } from '../auth/validation.js';
 import { isAdult, manilaDate } from '../auth/policy.js';
-import { permits } from '../auth/guardian/permissions.js';
 import { sendError } from '../middleware/errors.js';
 import { validateRequest } from '../validators/request.js';
 import {
@@ -25,7 +24,11 @@ import {
   patientIdPattern,
   reason,
 } from './fields.js';
-import { duplicateCandidates, patientAudit } from './identity.js';
+import {
+  auditPatientRequest,
+  duplicateCandidates,
+  requireRecordPermission,
+} from './identity.js';
 import { DuplicateReview } from './models.js';
 
 const empty = z.strictObject({});
@@ -260,12 +263,16 @@ async function correctPatient(
         },
         { session },
       );
-    await patientAudit('PROFILE_UPDATED', 'PATIENT_PROFILE', before._id, {
-      session,
-      actorAccountId,
-      requestId: req.requestId,
-      actionReason,
-    });
+    await auditPatientRequest(
+      req,
+      'PROFILE_UPDATED',
+      'PATIENT_PROFILE',
+      before._id,
+      {
+        session,
+        actionReason,
+      },
+    );
     if (
       isAdult(before.dateOfBirth, new Date()) !==
       isAdult(profile.dateOfBirth, new Date())
@@ -330,13 +337,7 @@ export function mountPatientDirectory(
   router,
   { authenticated, managementProof, clock, env },
 ) {
-  const admin = [
-    ...authenticated,
-    (req, res, next) =>
-      permits(req.principal, 'patient:admin')
-        ? next()
-        : fail(res, 403, 'ACCESS_DENIED'),
-  ];
+  const admin = [...authenticated, requireRecordPermission('patient:admin')];
   const base = '/admin/patients';
   let catalog;
   const getCatalog = () => {
@@ -362,7 +363,7 @@ export function mountPatientDirectory(
     validateRequest('query', empty),
     async (_req, res) => reply(res, await statistics(new Date(clock()))),
   );
-  async function listPatients(values, res) {
+  async function listPatients(req, res, values) {
     const { page, size, sort, ...filters } = values;
     const filter = filterList(filters);
     const total =
@@ -376,32 +377,37 @@ export function mountPatientDirectory(
       current,
       size,
     );
+    await auditPatientRequest(req, 'DIRECTORY_ACCESSED', 'PATIENT_PROFILE');
     return reply(res, { rows: rows.map(present), total, page: current, size });
   }
   router.get(
     base,
     ...admin,
     validateRequest('query', z.strictObject(paging)),
-    (_req, res) =>
-      listPatients({ ...res.locals.validated.query, sort: 'registered' }, res),
+    (req, res) =>
+      listPatients(req, res, {
+        ...res.locals.validated.query,
+        sort: 'registered',
+      }),
   );
   router.post(
     base + '/search',
     ...admin,
     validateRequest('query', empty),
     validateRequest('body', query),
-    (_req, res) => listPatients(res.locals.validated.body, res),
+    (req, res) => listPatients(req, res, res.locals.validated.body),
   );
   router.get(
     base + '/:id',
     ...admin,
     validateRequest('params', idParam),
     validateRequest('query', empty),
-    async (_req, res) => {
+    async (req, res) => {
       const row = await findProfile(res.locals.validated.params.id);
       if (!row) return fail(res, 404, 'PATIENT_NOT_FOUND');
       const guardian = await GuardianRelationship.find({
         dependentPatientProfileId: row._id,
+        identityReviewRequired: { $ne: true },
       })
         .select(guardProjection)
         .sort({ requestedAt: -1 })
@@ -413,6 +419,12 @@ export function mountPatientDirectory(
         (await User.findOne({ _id: row.accountId, role: 'PATIENT' })
           .select('status mobileVerifiedAt emailVerifiedAt')
           .lean());
+      await auditPatientRequest(
+        req,
+        'PROFILE_ACCESSED',
+        'PATIENT_PROFILE',
+        row._id,
+      );
       return reply(res, {
         ...present(row),
         guardian,
@@ -436,7 +448,10 @@ export function mountPatientDirectory(
       const row = await findProfile(res.locals.validated.params.id);
       if (!row) return fail(res, 404, 'PATIENT_NOT_FOUND');
       const [guardians, duplicates] = await Promise.all([
-        GuardianRelationship.find({ dependentPatientProfileId: row._id })
+        GuardianRelationship.find({
+          dependentPatientProfileId: row._id,
+          identityReviewRequired: { $ne: true },
+        })
           .select('_id')
           .limit(100)
           .maxTimeMS(maxTimeMS)
@@ -526,6 +541,7 @@ export function mountPatientDirectory(
     base + '/:id',
     ...admin,
     validateRequest('params', idParam),
+    validateRequest('query', empty),
     validateRequest('body', patch),
     managementProof,
     async (req, res) => {
@@ -548,6 +564,7 @@ export function mountPatientDirectory(
       base + '/:id/' + action,
       ...admin,
       validateRequest('params', idParam),
+      validateRequest('query', empty),
       validateRequest('body', z.strictObject(change)),
       managementProof,
       async (req, res) => {

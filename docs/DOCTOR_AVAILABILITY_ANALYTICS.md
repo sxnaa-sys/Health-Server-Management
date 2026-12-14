@@ -1,0 +1,23 @@
+# Doctor availability analytics
+
+`GET /api/auth/admin/reporting/doctors/availability` reports fixed schedule-capacity contracts for periods interpreted in Asia/Manila. It uses effective-dated weekly schedule records and approved exception records from the existing scheduling subsystem. Day, Monday-week and month grouping use the shared Manila calendar. Dates become half-open UTC bounds. An explicit future window is supported for current eligible profiles and recorded future schedule versions.
+
+| Measure                           | Definition                                                                                                                                   |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gross scheduled duration          | Union of base weekly working intervals before breaks or exceptions.                                                                          |
+| Scheduled break duration          | Union of applicable break intervals intersected with base intervals.                                                                         |
+| Net scheduled duration            | Gross less intersecting break duration.                                                                                                      |
+| Effective recorded capacity       | Working intervals after the existing availability evaluator processes breaks, full-day leave, partial absence and replacement hours.         |
+| Current usable effective capacity | Effective intervals for currently eligible Doctors while respecting schedule-review restrictions.                                            |
+| Reserved appointment time         | Union of qualifying confirmed and in-progress appointment intervals. The persisted interval must agree with the immutable duration snapshot. |
+| Reserved working time             | Intersection of current reservation intervals and usable working intervals.                                                                  |
+| Unreserved working time           | Usable working intervals after subtracting reservations.                                                                                     |
+| Remaining availability            | Unreserved working time after the server-controlled reference instant.                                                                       |
+| Reservation occupancy             | Total reserved working duration divided by total usable effective working duration.                                                          |
+| Unreserved working-time rate      | Total unreserved working duration divided by the same effective denominator.                                                                 |
+
+Intervals are calculated per Doctor before summing across Doctors. Concurrent time from different Doctors accumulates separately. A reservation crossing a break contributes only its intersection with working time. Reservations outside effective intervals remain part of total reservation duration while excluding those intervals from occupancy. Union does not legalize contradictory simultaneous reservations from distinct appointments. A known non-working day supports zero, while a missing applicable schedule, competing version, or unsupported exception makes affected calculations unavailable. Legacy valid break intervals can be intersected for base calculations. If the operational evaluator rejects the legacy schedule, effective capacity is unavailable.
+
+A historical window can provide recorded base and exception-adjusted capacity. No complete historical Doctor eligibility and reservation ledger was established. Historical occupancy and remaining availability therefore remain unavailable. A window that starts before the reference Manila day follows the historical contract for the whole window. Service-specific bookability remains with the existing slot service. The reporting computation creates no holds, generated slots, calendar state or staffing policy.
+
+In the synthetic five-Doctor fixture gross was 45 hours, breaks 5 hours, net 40 hours and effective 30 hours. Reserved appointment time was 1,050 minutes, reserved working time 750 minutes and unreserved time 1,050 minutes. Occupancy was 41.67%. After an intraday reference cutoff, remaining availability was 150 minutes. Duration units in the API definitions are milliseconds. Numeric report values are withheld under the shared privacy policy. [Evidence](PHASE_8_4_VERIFICATION.md)

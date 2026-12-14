@@ -21,6 +21,13 @@ import {
   PatientSummary,
 } from '../src/patients/models.js';
 
+import {
+  browserEnabled,
+  browserOrigin,
+  exerciseRecordBrowser,
+  withRecordBrowser,
+} from './records.browser.js';
+
 assert.equal(process.env.NODE_ENV, 'test');
 const port = Number(process.env.MANITO_TEST_MONGO_PORT);
 assert(
@@ -30,11 +37,11 @@ const dbName = 'manito_doctor_records_test_' + randomUUID().replaceAll('-', '');
 const key = () => randomBytes(32).toString('base64url');
 const env = parseEnv({
   NODE_ENV: 'development',
+  ...(browserEnabled && { CLIENT_URL: browserOrigin }),
   MONGODB_URI: `mongodb://127.0.0.1:${port}/?replicaSet=manitoTest`,
   MONGODB_DB_NAME: 'manito_health_registration_dev',
   REGISTRATION_ENABLED: 'true',
   LOGIN_ENABLED: 'true',
-  ADMIN_LOCAL_PASSWORD_LOGIN: 'true',
   STAFF_MFA_ENABLED: 'true',
   OTP_PROVIDER: 'simulation',
   AUTH_ACCOUNT_RATE_LIMIT: '30',
@@ -56,10 +63,11 @@ const connect = await mongoose.connect(env.MONGODB_URI, {
 });
 try {
   const registration = await configureRegistration(env, mongoose.connection);
-  await provisionFirstAdministrator(
-    { username: 'directory.admin', password, confirmation: password },
-    { localOnly: true },
-  );
+  await provisionFirstAdministrator({
+    username: 'directory.admin',
+    password,
+    confirmation: password,
+  });
   let clock = Date.now();
   const auth = {
     origin: env.CLIENT_URL,
@@ -99,6 +107,17 @@ try {
     return response.body.data;
   }
   await post(admin, '/login', { identifier: 'directory.admin', password }, 200);
+  await admin.get(root + '/admin/patients').expect(401);
+  const adminSetup = await post(admin, '/mfa/enrollment/start', {}, 200);
+  const adminAuthenticator = new TOTP({
+    secret: Secret.fromBase32(adminSetup.secret),
+  });
+  await post(
+    admin,
+    '/mfa/enrollment/confirm',
+    { code: adminAuthenticator.generate({ timestamp: clock }) },
+    200,
+  );
   const enroll = async (agent, username) => {
     const invite = await post(
       admin,
@@ -131,9 +150,12 @@ try {
       { code: authenticator.generate({ timestamp: clock + 30_000 }) },
       200,
     );
-    return session.user;
+    return { user: session.user, authenticator };
   };
-  const clinician = await enroll(doctor, 'records.doctor');
+  const { user: clinician, authenticator } = await enroll(
+    doctor,
+    'records.doctor',
+  );
   await enroll(outsider, 'other.doctor');
   const mobile = '09170000871';
   const registrationDraft = await post(
@@ -372,7 +394,7 @@ try {
   const other = (
     await admin.get(root + '/admin/care-doctors').expect(200)
   ).body.data.rows.find((row) => row.id !== clinician.id);
-  await post(
+  const otherGrant = await post(
     admin,
     adminPath + '/care',
     { ...grant, accountId: other.id },
@@ -520,17 +542,23 @@ try {
     ).total,
     2,
   );
-  await post(
-    doctor,
-    consult + '/finalize',
-    { version: saved.version, confirmed: true },
-    200,
+  const mutateConsultation = (action, body) =>
+    doctor
+      .post(root + consult + action)
+      .set('Origin', env.CLIENT_URL)
+      .set('X-CSRF-Token', csrf.get(doctor))
+      .send(body);
+  const finalizations = await Promise.all(
+    Array.from({ length: 2 }, () =>
+      mutateConsultation('/finalize', {
+        version: saved.version,
+        confirmed: true,
+      }),
+    ),
   );
-  await post(
-    doctor,
-    consult + '/finalize',
-    { version: saved.version, confirmed: true },
-    409,
+  assert.deepEqual(
+    finalizations.map(({ status }) => status).sort(),
+    [200, 409],
   );
   await writeDraft(saved.version, content, 409);
   const final = (await doctor.get(root + consult).expect(200)).body.data;
@@ -566,8 +594,12 @@ try {
     reason: 'Synthetic correction',
     clinical: { ...content, assessment: 'Synthetic corrected assessment' },
   };
-  await post(doctor, consult + '/amendments', correction, 200);
-  await post(doctor, consult + '/amendments', correction, 409);
+  const amendments = await Promise.all(
+    Array.from({ length: 2 }, () =>
+      mutateConsultation('/amendments', correction),
+    ),
+  );
+  assert.deepEqual(amendments.map(({ status }) => status).sort(), [200, 409]);
   const consultationVersions = (
     await doctor.get(root + consult + '/amendments').expect(200)
   ).body.data;
@@ -599,6 +631,43 @@ try {
     await doctor.get(root + consult + '/summaries').expect(200)
   ).body.data.drafts.find(
     ({ sourceVersion, stale }) => sourceVersion === 1 && !stale,
+  );
+  const patientRecords = '/patient/records/' + profile.id;
+  const draftSummaryPath = patientRecords + '/summaries/' + currentSummary.id;
+  await request(app)
+    .get(root + patientRecords + '/overview')
+    .expect(401);
+  await request(app)
+    .get(root + patientRecords + '/overview')
+    .set('Cookie', env.SESSION_COOKIE_NAME + '=invalid-session')
+    .expect(401);
+  await patient.get(root + draftSummaryPath).expect(404);
+  await admin.get(root + consult).expect(403);
+  await patient.get(root + '/patient/records/invalid/overview').expect(400);
+  await patient.get(root + patientRecords + '/summaries?page=1001').expect(400);
+  await patient
+    .get(
+      root + '/patient/records/' + new mongoose.Types.ObjectId() + '/overview',
+    )
+    .expect(404);
+  await patient
+    .get(
+      root +
+        patientRecords +
+        '/summaries?' +
+        new URLSearchParams({ 'page[unexpected]': '1' }),
+    )
+    .expect(400);
+  await post(admin, '/admin/patients', {}, 403);
+  await post(
+    outsider,
+    consult + '/summaries/release',
+    {
+      summaryId: currentSummary.id,
+      version: currentSummary.version,
+      confirmed: true,
+    },
+    404,
   );
   const released = await post(
     doctor,
@@ -657,6 +726,121 @@ try {
     }),
     1,
   );
+  const summaryPath = patientRecords + '/summaries/' + released.id;
+  const publicDetail = await patient.get(root + summaryPath).expect(200);
+  assert.equal(publicDetail.headers['cache-control'], 'no-store');
+  for (const field of [
+    'sourceVersion',
+    'vitalRefs',
+    'doctorId',
+    'previousSummaryId',
+    'audience',
+    'status',
+  ])
+    assert(!Object.hasOwn(publicDetail.body.data, field));
+  const correctionRequest = {
+    category: 'SUMMARY',
+    summaryId: released.id,
+    description: 'Synthetic clinical correction request',
+    submissionId: randomUUID(),
+  };
+  await post(
+    patient,
+    patientRecords + '/corrections',
+    { ...correctionRequest, status: 'RESOLVED' },
+    400,
+  );
+  const clinicalCorrection = await post(
+    patient,
+    patientRecords + '/corrections',
+    correctionRequest,
+    200,
+  );
+  const review = {
+    status: 'UNDER_REVIEW',
+    version: clinicalCorrection.version,
+    reason: 'CLINICAL_CORRECTION',
+  };
+  await post(
+    admin,
+    adminPath + '/care/' + otherGrant.id + '/revoke',
+    { reason: 'CARE_ASSIGNMENT' },
+    200,
+  );
+  await post(
+    outsider,
+    '/doctor/record-corrections/' + clinicalCorrection.id + '/review',
+    review,
+    404,
+  );
+  await post(
+    patient,
+    '/doctor/record-corrections/' + clinicalCorrection.id + '/review',
+    review,
+    403,
+  );
+  await post(
+    admin,
+    '/admin/record-corrections/' + clinicalCorrection.id + '/review',
+    { ...review, currentPassword: password },
+    404,
+  );
+  await post(
+    doctor,
+    '/doctor/record-corrections/' + clinicalCorrection.id + '/review',
+    review,
+    200,
+  );
+  await post(
+    doctor,
+    '/doctor/record-corrections/' + clinicalCorrection.id + '/review',
+    review,
+    409,
+  );
+  await doctor
+    .post(root + consult + '/summaries/withdraw')
+    .set('Origin', env.CLIENT_URL)
+    .send({
+      summaryId: released.id,
+      version: released.version,
+      confirmed: true,
+      reason: 'CLINICAL_CORRECTION',
+    })
+    .expect(403);
+  await post(
+    doctor,
+    consult + '/summaries/withdraw',
+    {
+      summaryId: released.id,
+      version: released.version,
+      confirmed: true,
+      reason: 'CLINICAL_CORRECTION',
+    },
+    200,
+  );
+  await post(
+    doctor,
+    consult + '/summaries/withdraw',
+    {
+      summaryId: released.id,
+      version: released.version,
+      confirmed: true,
+      reason: 'CLINICAL_CORRECTION',
+    },
+    409,
+  );
+  await patient.get(root + summaryPath).expect(404);
+  assert.deepEqual(
+    (await patient.get(root + patientRecords + '/summaries').expect(200)).body
+      .data.rows,
+    [],
+  );
+  await post(
+    patient,
+    patientRecords + '/corrections',
+    { ...correctionRequest, submissionId: randomUUID() },
+    404,
+  );
   const paperConsult = await post(
     doctor,
     consultationPath,
@@ -711,6 +895,25 @@ try {
   console.log(
     'Consultation workflow passed: versioned drafts, finalization, pinned vitals, private historical encoding, amendments, unreleased stale summaries and abandonment.',
   );
+  if (browserEnabled) {
+    const browserDraft = await post(
+      doctor,
+      consultationPath,
+      { ...start, entryKey: randomUUID() },
+      200,
+    );
+    clock += 60_000;
+    await withRecordBrowser(auth, (browser) =>
+      exerciseRecordBrowser(browser, {
+        profile,
+        password,
+        mobile,
+        draft: browserDraft.id,
+        adminCode: adminAuthenticator.generate({ timestamp: clock }),
+        doctorCode: authenticator.generate({ timestamp: clock }),
+      }),
+    );
+  }
   const adminDetail = (await admin.get(root + adminPath).expect(200)).body.data;
   assert(!JSON.stringify(adminDetail).includes('Synthetic substance'));
   await post(
@@ -747,6 +950,12 @@ try {
   const archiveDetail = (await admin.get(root + adminPath).expect(200)).body
     .data;
   await post(
+    patient,
+    adminPath + '/archive',
+    { version: archiveDetail.version, reason: 'OTHER' },
+    403,
+  );
+  await post(
     admin,
     adminPath + '/archive',
     {
@@ -758,8 +967,31 @@ try {
   );
   await outsider.get(root + path).expect(404);
   await outsider.get(root + consult).expect(404);
-  assert.equal(await ClinicalRecord.countDocuments(), 11);
-  assert.equal(await ClinicalAmendment.countDocuments(), 3);
+  await patient.get(root + patientRecords + '/personal').expect(404);
+  const recordProfiles = (
+    await patient.get(root + '/patient/records/profiles').expect(200)
+  ).body.data;
+  assert(!recordProfiles.some(({ id }) => id === profile.id));
+  const archived = (await admin.get(root + adminPath).expect(200)).body.data;
+  await post(
+    doctor,
+    adminPath + '/restore',
+    { version: archived.version, reason: 'OTHER' },
+    403,
+  );
+  await post(
+    admin,
+    adminPath + '/restore',
+    { version: archived.version, reason: 'OTHER' },
+    200,
+  );
+  await patient.get(root + patientRecords + '/personal').expect(200);
+  await doctor.get(root + path).expect(404);
+  assert.equal(await ClinicalRecord.countDocuments(), browserEnabled ? 12 : 11);
+  assert.equal(
+    await ClinicalAmendment.countDocuments(),
+    browserEnabled ? 4 : 3,
+  );
   const auditRows = await AuditLog.find({
     resourceType: { $in: ['CLINICAL_RECORD', 'PATIENT_PROFILE'] },
   }).lean();
@@ -772,11 +1004,41 @@ try {
     auditRows.some(({ eventType }) => eventType === 'PATIENT_ACCESS_DENIED'),
   );
   assert(!JSON.stringify(auditRows).includes('Synthetic substance'));
+  assert(
+    auditRows.some(
+      ({ eventType, metadata }) =>
+        eventType === 'PATIENT_PROFILE_ACCESSED' && metadata?.role === 'ADMIN',
+    ),
+  );
+  assert(
+    auditRows.some(
+      ({ eventType, metadata, reasonCode, targetReference }) =>
+        eventType === 'PATIENT_ACCESS_DENIED' &&
+        metadata?.role === 'PATIENT' &&
+        reasonCode === 'ROLE' &&
+        !targetReference,
+    ),
+  );
+  const readAudit = '/staff/audit';
+  await patient.get(root + readAudit).expect(403);
+  const auditCount = await AuditLog.countDocuments();
+  await post(admin, readAudit, {}, 403);
+  await admin
+    .delete(root + readAudit)
+    .set('Origin', env.CLIENT_URL)
+    .set('X-CSRF-Token', csrf.get(admin))
+    .expect(403);
+  assert.equal(await AuditLog.countDocuments(), auditCount);
   await User.updateOne(
     { _id: clinician.id },
     { $set: { status: 'SUSPENDED' } },
   );
   await doctor.get(root + directory).expect(401);
+  clock += 1_800_000;
+  const expired = await patient
+    .get(root + patientRecords + '/personal')
+    .expect(401);
+  assert.equal(expired.body.error.code, 'SESSION_EXPIRED');
   console.log(
     'Doctor records integration passed: invitation and TOTP, online Patient OTP, scoped grants, clinical records, idempotency, amendments, archive, revocation, expiry and secret-free audit.',
   );

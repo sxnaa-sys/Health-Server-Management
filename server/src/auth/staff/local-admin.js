@@ -1,3 +1,5 @@
+import { defenseEnabled } from '../../config/defense.js';
+
 export function isolatedAdminEnvironment(env) {
   return (
     env.NODE_ENV === 'development' &&
@@ -12,6 +14,9 @@ export function isolatedAdminEnvironment(env) {
     !env.TRUSTED_PROXY_ADDRESS
   );
 }
+
+export const staffWorkflowEnvironment = (env) =>
+  isolatedAdminEnvironment(env) || defenseEnabled(env);
 
 export function localAdminPasswordEnabled(env) {
   return (

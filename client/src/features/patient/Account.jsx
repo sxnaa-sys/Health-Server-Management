@@ -166,38 +166,11 @@ function DependentForm({ run, close }) {
   );
 }
 
-export function Family({ workspace, run, switchProfile }) {
+export function ChildRegistration({ run }) {
   const { p } = usePatientCopy();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Heading description={p('guardianHelp')}>{p('nav.family')}</Heading>
-      <div className="patient-card-grid">
-        {workspace.families().map((person) => (
-          <SectionCard
-            key={person.id}
-            title={person.name}
-            description={`${p(`relation.${person.relation}`)} · ${p(person.status)}`}
-          >
-            {person.status === 'authorized' && (
-              <div className="mh-inline">
-                {person.id === workspace.profile().id ? (
-                  <strong>{p('activeProfile')}</strong>
-                ) : (
-                  <Button onClick={() => switchProfile(person.id)}>
-                    {p('switchProfile')}
-                  </Button>
-                )}
-                <Button
-                  onClick={() => switchProfile(person.id, false, 'profile')}
-                >
-                  {p('nav.profile')}
-                </Button>
-              </div>
-            )}
-          </SectionCard>
-        ))}
-      </div>
       <div>
         <Dialog
           title={p('addDependent')}
@@ -263,7 +236,7 @@ function ContactAction({ kind, run }) {
 }
 
 const secondary = [
-  'family',
+  'child-appointments',
   'settings',
   'settings/reminders',
   'notifications',
@@ -390,16 +363,24 @@ const icons = {
   reminder: Bell,
   update: Info,
 };
-export function Notifications({ workspace, run }) {
+export function Notifications({ workspace, run, child = false }) {
   const { p, stamp } = usePatientCopy();
   const all = workspace.notifications();
   return (
     <>
-      <Heading
-        description={p('notificationHelp', { name: workspace.profile().name })}
-      >
-        {p('nav.notifications')}
-      </Heading>
+      {child ? (
+        <h2 className="text-card font-bold">
+          {p('childNoticeTitle', { name: workspace.profile().name })}
+        </h2>
+      ) : (
+        <Heading
+          description={p('notificationHelp', {
+            name: workspace.profile().name,
+          })}
+        >
+          {p('nav.notifications')}
+        </Heading>
+      )}
       <div>
         <Button
           disabled={!all.some(({ read }) => !read)}
@@ -427,7 +408,12 @@ export function Notifications({ workspace, run }) {
                   </div>
                   <div className="mh-inline">
                     <PatientLink
-                      to={`appointments/${appointmentId}`}
+                      to={`${child ? 'child-appointments' : 'appointments'}/${appointmentId}`}
+                      state={
+                        child
+                          ? { childProfileId: workspace.profile().id }
+                          : undefined
+                      }
                       onClick={() => run('markRead', id)}
                     >
                       {p('viewAppointment')}
@@ -461,19 +447,14 @@ export function Help() {
       <p className="patient-note">{p('emergencyNotice')}</p>
       <SectionCard title={p('helpTopics')}>
         <div className="mh-stack">
-          {[
-            'booking',
-            'changes',
-            'records',
-            'family',
-            'contact',
-            'reminders',
-          ].map((key) => (
-            <details className="patient-help-topic" key={key}>
-              <summary>{p(`help.${key}.title`)}</summary>
-              <p className="text-muted mt-2">{p(`help.${key}.body`)}</p>
-            </details>
-          ))}
+          {['booking', 'changes', 'records', 'contact', 'reminders'].map(
+            (key) => (
+              <details className="patient-help-topic" key={key}>
+                <summary>{p(`help.${key}.title`)}</summary>
+                <p className="text-muted mt-2">{p(`help.${key}.body`)}</p>
+              </details>
+            ),
+          )}
         </div>
       </SectionCard>
     </>

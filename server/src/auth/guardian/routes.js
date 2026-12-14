@@ -1,8 +1,5 @@
 import { activeProfile } from '../../patients/fields.js';
-import {
-  allocatePatientId,
-  createPatientProfile,
-} from '../../patients/identity.js';
+import { prepareChildIntake, submitChildIntake } from './child-intake.js';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { sendError } from '../../middleware/errors.js';
@@ -16,7 +13,7 @@ import {
   User,
 } from '../models.js';
 import { isAdult, manilaDate } from '../policy.js';
-import { isolatedAdminEnvironment } from '../staff/local-admin.js';
+import { staffWorkflowEnvironment } from '../staff/local-admin.js';
 import { birthDate, loginPassword, objectId } from '../validation.js';
 import {
   guardianAllows,
@@ -33,6 +30,7 @@ const relationStatus = z.enum([
   'REJECTED',
   'REVOKED',
 ]);
+const pendingStatuses = ['PENDING_REVIEW', 'IDENTITY_REVIEW'];
 const scopes = z
   .array(z.enum(guardianScopes))
   .min(1)
@@ -54,8 +52,7 @@ const requestBody = z.strictObject({
   firstName: name,
   lastName: name,
   dateOfBirth: birthDate,
-  relationshipType: z.enum(['mother', 'father', 'legalGuardian', 'other']),
-  requestedScopes: scopes,
+  relationshipType: z.enum(['mother', 'father', 'legalGuardian']),
   authorityConfirmed: z.literal(true),
 });
 const reviewBase = z.strictObject({
@@ -80,7 +77,7 @@ const projectProfile = (profile) => ({
 });
 const publicRelation = (row, profile, at) => ({
   id: String(row._id),
-  status: row.status,
+  status: row.status === 'IDENTITY_REVIEW' ? 'PENDING_REVIEW' : row.status,
   relationshipType: row.relationshipType,
   requestedScopes: row.requestedScopes ?? ['ADMINISTRATIVE_PROFILE'],
   approvedScopes: row.approvedScopes ?? [],
@@ -90,12 +87,56 @@ const publicRelation = (row, profile, at) => ({
 const ok = (res, data) => res.json({ ok: true, data });
 const error = (res, status, code) =>
   sendError(res, status, code, 'Guardian access could not continue.');
+export async function authorizePatientContext(
+  principal,
+  id,
+  pilot,
+  at,
+  session = null,
+) {
+  const personal = await PatientProfile.findOne({
+    _id: id,
+    accountId: principal.userId,
+  })
+    .select(profileFields)
+    .session(session)
+    .lean();
+  if (personal && ownsProfile(principal, personal))
+    return { ...projectProfile(personal), kind: 'own' };
+  if (!pilot) return null;
+  const row = await GuardianRelationship.findOne({
+    guardianAccountId: principal.userId,
+    dependentPatientProfileId: id,
+    status: 'APPROVED',
+    reviewMode: 'simulation',
+    approvedScopes: { $in: ['ADMINISTRATIVE_PROFILE', 'REQUEST_APPOINTMENT'] },
+  })
+    .session(session)
+    .lean();
+  if (!row) return null;
+  const profile = await PatientProfile.findById(id)
+    .select(profileFields)
+    .session(session)
+    .lean();
+  if (
+    ['ADMINISTRATIVE_PROFILE', 'REQUEST_APPOINTMENT'].some((scope) =>
+      guardianAllows(principal, row, profile, scope, pilot, at),
+    )
+  )
+    return {
+      ...projectProfile(profile),
+      kind: 'dependent',
+      approvedScopes: row.approvedScopes,
+    };
+  return null;
+}
+
 export function mountGuardianRoutes(
   router,
   { env, limits, authenticated, clock, managementProof },
 ) {
   const pilot =
-    env.GUARDIAN_REVIEW_ENABLED === 'true' && isolatedAdminEnvironment(env);
+    env.GUARDIAN_REVIEW_ENABLED === 'true' && staffWorkflowEnvironment(env);
   const now = () => new Date(clock());
   const record = (req, eventType, outcome, targetReference, session) =>
     (session
@@ -109,6 +150,7 @@ export function mountGuardianRoutes(
       targetReference,
       requestId: req.requestId,
       actorAccountId: req.principal.userId,
+      metadata: { role: req.principal.role },
     });
 
   const required = (permission) => async (req, res, next) => {
@@ -140,44 +182,6 @@ export function mountGuardianRoutes(
       isAdult((await owned(id))?.dateOfBirth, now())
     );
   }
-  async function access(req, id) {
-    const personal = await PatientProfile.findOne({
-      _id: id,
-      accountId: req.principal.userId,
-    })
-      .select(profileFields)
-      .lean();
-    if (personal && ownsProfile(req.principal, personal))
-      return { ...projectProfile(personal), kind: 'own' };
-    if (!pilot) return null;
-    const row = await GuardianRelationship.findOne({
-      guardianAccountId: req.principal.userId,
-      dependentPatientProfileId: id,
-      status: 'APPROVED',
-      reviewMode: 'simulation',
-      approvedScopes: 'ADMINISTRATIVE_PROFILE',
-    }).lean();
-    if (!row) return null;
-    const profile = await PatientProfile.findById(id)
-      .select(profileFields)
-      .lean();
-    if (
-      guardianAllows(
-        req.principal,
-        row,
-        profile,
-        'ADMINISTRATIVE_PROFILE',
-        pilot,
-        now(),
-      )
-    )
-      return {
-        ...projectProfile(profile),
-        kind: 'dependent',
-        approvedScopes: row.approvedScopes,
-      };
-    return null;
-  }
 
   router.get(
     '/patient/profiles',
@@ -186,84 +190,63 @@ export function mountGuardianRoutes(
     async (req, res) => {
       const id = req.principal.userId;
       const personal = await owned(id);
-      const rows = pilot
-        ? await GuardianRelationship.find({
-            guardianAccountId: id,
-            status: 'APPROVED',
-            reviewMode: 'simulation',
-            approvedScopes: 'ADMINISTRATIVE_PROFILE',
-          })
-            .limit(100)
-            .lean()
-        : [];
-      const profiles = await PatientProfile.find({
-        _id: { $in: rows.map((row) => row.dependentPatientProfileId) },
-      })
-        .select(profileFields)
-        .lean();
-      const byId = new Map(
-        rows.map((row) => [String(row.dependentPatientProfileId), row]),
+      return ok(
+        res,
+        personal ? [{ ...projectProfile(personal), kind: 'own' }] : [],
       );
-      return ok(res, [
-        ...(personal ? [{ ...projectProfile(personal), kind: 'own' }] : []),
-        ...profiles
-          .filter((profile) =>
-            guardianAllows(
-              req.principal,
-              byId.get(String(profile._id)),
-              profile,
-              'ADMINISTRATIVE_PROFILE',
-              pilot,
-              now(),
-            ),
-          )
-          .map((profile) => ({
-            ...projectProfile(profile),
-            kind: 'dependent',
-          })),
-      ]);
     },
   );
-  for (const method of ['get', 'post']) {
-    const route =
-      method === 'get'
-        ? '/patient/profiles/:id'
-        : '/patient/profiles/:id/select';
-    router[method](
-      route,
-      ...patient,
-      validateRequest('params', idParam),
-      validateRequest('query', empty),
-      ...(method === 'post'
-        ? [validateRequest('body', empty), limits.middleware('guardian')]
-        : []),
-      async (req, res) => {
-        const { id } = res.locals.validated.params;
-        const data = await access(req, id);
-        if (!data) {
-          await record(req, 'AUTHORIZATION_DENIED', 'DENIED', id);
-          return error(res, 404, 'PROFILE_UNAVAILABLE');
-        }
-        if (method === 'post')
-          await record(req, 'PATIENT_CONTEXT_SELECTED', 'SUCCESS', id);
-        return ok(res, data);
-      },
-    );
-  }
+
+  router.all(
+    [
+      '/patient/profiles/:id',
+      '/patient/profiles/:id/select',
+      '/patient/guardian-relationships',
+      '/patient/records/family-updates',
+    ],
+    ...patient,
+    (_req, res) => error(res, 404, 'NOT_FOUND'),
+  );
 
   router.get(
-    '/patient/guardian-relationships',
+    '/patient/child-appointments',
     ...guardian,
     validateRequest('query', empty),
     async (req, res) => {
-      const rows = await GuardianRelationship.find({
-        guardianAccountId: req.principal.userId,
-      })
-        .sort({ requestedAt: -1 })
-        .limit(100)
-        .lean();
+      const guardianAccountId = req.principal.userId;
+      const at = now();
+      const appointmentScopes = ['REQUEST_APPOINTMENT', 'VIEW_APPOINTMENTS'];
+      const [rows, bookingRelationships, requestAvailable] = await Promise.all([
+        GuardianRelationship.find({
+          guardianAccountId,
+          intakeReceipt: { $ne: true },
+        })
+          .sort({ requestedAt: -1, _id: -1 })
+          .limit(100)
+          .lean(),
+        pilot
+          ? GuardianRelationship.find({
+              guardianAccountId,
+              status: 'APPROVED',
+              reviewMode: 'simulation',
+              identityReviewRequired: { $ne: true },
+              approvedScopes: { $in: appointmentScopes },
+            })
+              .sort({ requestedAt: -1, _id: -1 })
+              .limit(100)
+              .lean()
+          : [],
+        pilot && eligible(guardianAccountId),
+      ]);
       const profiles = await PatientProfile.find({
-        _id: { $in: rows.map((row) => row.dependentPatientProfileId) },
+        _id: {
+          $in: [
+            ...rows.filter(
+              (row) => row.status === 'APPROVED' && !row.identityReviewRequired,
+            ),
+            ...bookingRelationships,
+          ].map((row) => row.dependentPatientProfileId),
+        },
       })
         .select(profileFields)
         .lean();
@@ -271,14 +254,31 @@ export function mountGuardianRoutes(
         profiles.map((profile) => [String(profile._id), profile]),
       );
       return ok(res, {
-        requestAvailable: pilot && (await eligible(req.principal.userId)),
+        requestAvailable,
+        profiles: bookingRelationships.flatMap((row) => {
+          const profile = indexed.get(String(row.dependentPatientProfileId));
+          const approvedScopes = appointmentScopes.filter((scope) =>
+            guardianAllows(req.principal, row, profile, scope, pilot, at),
+          );
+          return approvedScopes.length
+            ? [
+                {
+                  ...projectProfile(profile),
+                  kind: 'dependent',
+                  approvedScopes,
+                },
+              ]
+            : [];
+        }),
         rows: rows.map((row) => {
           const profile = indexed.get(String(row.dependentPatientProfileId));
           return {
             ...publicRelation(
               row,
-              row.status === 'APPROVED' ? profile : null,
-              now(),
+              row.status === 'APPROVED' && !row.identityReviewRequired
+                ? profile
+                : null,
+              at,
             ),
             ...(guardianAllows(
               req.principal,
@@ -286,7 +286,7 @@ export function mountGuardianRoutes(
               profile,
               'ADMINISTRATIVE_PROFILE',
               pilot,
-              now(),
+              at,
             ) && { profile: projectProfile(profile) }),
           };
         }),
@@ -294,7 +294,7 @@ export function mountGuardianRoutes(
     },
   );
   router.post(
-    '/patient/guardian-relationships',
+    '/patient/child-appointments',
     ...guardian,
     validateRequest('query', empty),
     validateRequest('body', requestBody),
@@ -310,7 +310,6 @@ export function mountGuardianRoutes(
         lastName,
         dateOfBirth,
         relationshipType,
-        requestedScopes,
         submissionId,
       } = res.locals.validated.body;
       if (
@@ -319,32 +318,27 @@ export function mountGuardianRoutes(
         isAdult(dateOfBirth, now())
       )
         return error(res, 400, 'DEPENDENT_AGE_INVALID');
-      try {
-        const patientId = await allocatePatientId(mongoose.connection.db);
-        const row = await mongoose.connection.transaction(async (session) => {
-          const profile = await createPatientProfile(
-            { firstName, lastName, dateOfBirth },
-            {
-              session,
-              patientId,
-              registrationSource: 'GUARDIAN_ASSISTED',
-              actorAccountId: id,
-              requestId: req.requestId,
-            },
-          );
-          const [relationship] = await GuardianRelationship.create(
-            [
-              {
-                guardianAccountId: id,
-                dependentPatientProfileId: profile._id,
-                relationshipType,
-                requestedScopes,
-                submissionId,
-                status: 'PENDING_REVIEW',
-              },
+      const db = mongoose.connection.db;
+      await prepareChildIntake(db);
+      await mongoose.connection.transaction(async (session) => {
+        const { relationship, created } = await submitChildIntake(
+          db,
+          {
+            child: { firstName, lastName, dateOfBirth },
+            guardianAccountId: id,
+            relationshipType,
+            requestedScopes: [
+              'REQUEST_APPOINTMENT',
+              'VIEW_APPOINTMENTS',
+              'REMINDER_PREFERENCES',
             ],
-            { session },
-          );
+            submissionId,
+            requestId: req.requestId,
+            now: now(),
+          },
+          session,
+        );
+        if (created)
           await record(
             req,
             'GUARDIAN_REQUESTED',
@@ -352,16 +346,10 @@ export function mountGuardianRoutes(
             relationship.id,
             session,
           );
-          return relationship;
-        });
-        return res
-          .status(201)
-          .json({ ok: true, data: publicRelation(row, null, now()) });
-      } catch (failure) {
-        if (failure.code === 11000)
-          return error(res, 409, 'GUARDIAN_DUPLICATE');
-        throw failure;
-      }
+      });
+      return res
+        .status(202)
+        .json({ ok: true, data: { status: 'PENDING_REVIEW' } });
     },
   );
 
@@ -423,8 +411,14 @@ export function mountGuardianRoutes(
       guardianName: account
         ? [account.firstName, account.lastName].join(' ')
         : null,
-      dependentName: profile ? projectProfile(profile).displayName : null,
-      dependentBirthDate: profile?.dateOfBirth,
+      identityReviewRequired: Boolean(row.identityReviewRequired),
+      dependentName: row.submittedChild
+        ? [row.submittedChild.firstName, row.submittedChild.lastName].join(' ')
+        : profile
+          ? projectProfile(profile).displayName
+          : null,
+      dependentBirthDate:
+        row.submittedChild?.dateOfBirth ?? profile?.dateOfBirth,
       reviewedAt: row.reviewedAt,
       revokedAt: row.revokedAt,
       reviewReason: row.reviewReason,
@@ -441,7 +435,11 @@ export function mountGuardianRoutes(
     async (_req, res) => {
       const { status, search, before } = res.locals.validated.query;
       const match = {
-        ...(status && { status }),
+        intakeReceipt: { $ne: true },
+        ...(status && {
+          status:
+            status === 'PENDING_REVIEW' ? { $in: pendingStatuses } : status,
+        }),
         ...(before && { _id: { $lt: new mongoose.Types.ObjectId(before) } }),
       };
       const pipeline = [
@@ -481,7 +479,12 @@ export function mountGuardianRoutes(
       const [rows, counts] = await Promise.all([
         GuardianRelationship.aggregate(pipeline),
         GuardianRelationship.aggregate([
-          { $match: { status: 'PENDING_REVIEW' } },
+          {
+            $match: {
+              status: { $in: pendingStatuses },
+              intakeReceipt: { $ne: true },
+            },
+          },
           ...reviewScope,
           { $count: 'pending' },
         ]),
@@ -502,7 +505,9 @@ export function mountGuardianRoutes(
       const row = await GuardianRelationship.findById(
         res.locals.validated.params.id,
       ).lean();
-      return row && (await syntheticGuardian(row.guardianAccountId))
+      return row &&
+        !row.intakeReceipt &&
+        (await syntheticGuardian(row.guardianAccountId))
         ? ok(res, await reviewView(row))
         : error(res, 404, 'GUARDIAN_UNAVAILABLE');
     },
@@ -524,7 +529,11 @@ export function mountGuardianRoutes(
       async (req, res) => {
         const { id } = res.locals.validated.params;
         const { approvedScopes, reason } = res.locals.validated.body;
-        const from = action === 'revoke' ? 'APPROVED' : 'PENDING_REVIEW';
+        const from = {
+          revoke: 'APPROVED',
+          approve: 'PENDING_REVIEW',
+          reject: { $in: pendingStatuses },
+        }[action];
         const changed = await mongoose.connection.transaction(
           async (session) => {
             const row = await GuardianRelationship.findOne({
@@ -539,6 +548,7 @@ export function mountGuardianRoutes(
             )
               return null;
             if (action === 'approve') {
+              if (row.identityReviewRequired) return null;
               const requested = row.requestedScopes ?? [
                 'ADMINISTRATIVE_PROFILE',
               ];

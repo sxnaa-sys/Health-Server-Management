@@ -14,6 +14,9 @@
   },
   "scripts": {
     "dev": "concurrently -k -n API,WEB \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:defense": "MANITO_CONFIG_PROFILE=defense concurrently -k -n API,WEB \"npm run dev:server\" \"npm run dev:client\"",
+    "defense:indexes": "MANITO_CONFIG_PROFILE=defense node scripts/defense-indexes.mjs",
+    "defense:admin": "MANITO_CONFIG_PROFILE=defense STAFF_BOOTSTRAP_ALLOWED=true node scripts/create-admin.mjs",
     "dev:client": "npm run dev -w client",
     "dev:server": "npm run dev -w server",
     "build": "npm run build -w client",
@@ -24,7 +27,8 @@
     "test": "npm run test --workspaces --if-present",
     "admin:create": "node scripts/create-admin.mjs",
     "admin:reset-password": "node scripts/create-admin.mjs --reset-password",
-    "test:integration": "node scripts/test-auth-integration.mjs"
+    "test:integration": "node scripts/test-auth-integration.mjs",
+    "test:records:browser": "node scripts/test-auth-integration.mjs --records-browser"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
@@ -33,6 +37,7 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.0.1",
     "globals": "^16.5.0",
+    "playwright": "^1.65.2",
     "prettier": "^3.6.2"
   }
 }

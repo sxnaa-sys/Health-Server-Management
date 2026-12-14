@@ -10,9 +10,17 @@ export const guardianScopes = [
 ];
 
 const grants = {
-  ADMIN: ['guardian:review', 'patient:admin'],
-  DOCTOR: ['doctor:own-profile', 'patient:clinical'],
-  PATIENT: ['patient:profile', 'guardian:request'],
+  ADMIN: [
+    'guardian:review',
+    'patient:admin',
+    'catalog:manage',
+    'schedule:manage',
+    'catalog:license',
+    'catalog:audit',
+    'appointment:manage',
+  ],
+  DOCTOR: ['doctor:own-profile', 'patient:clinical', 'appointment:assigned'],
+  PATIENT: ['patient:profile', 'guardian:request', 'appointment:request'],
 };
 
 export const permits = (principal, permission) =>
@@ -38,6 +46,7 @@ export function guardianAllows(
     profile?.status !== 'ARCHIVED' &&
     relationship?.reviewMode === 'simulation' &&
     relationship.status === 'APPROVED' &&
+    !relationship.identityReviewRequired &&
     !relationship.revokedAt &&
     (!relationship.expiresAt ||
       +new Date(relationship.expiresAt) > +new Date(at)) &&

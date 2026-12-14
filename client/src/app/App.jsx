@@ -25,11 +25,23 @@ function DocumentLanguage() {
   return null;
 }
 
+function DefenseNotice() {
+  const { t } = useTranslation();
+  return (
+    <p className="bg-light-teal px-4 py-2 text-center text-small font-semibold text-dark-teal">
+      {t('defenseNotice')}
+    </p>
+  );
+}
+
 export function App({ i18n = appI18n }) {
   return (
     <I18nextProvider i18n={i18n}>
       <ErrorBoundary>
         <DocumentLanguage />
+        {import.meta.env.DEV && import.meta.env.VITE_MANITO_DEFENSE && (
+          <DefenseNotice />
+        )}
         <SessionProvider>
           <AppRoutes />
         </SessionProvider>

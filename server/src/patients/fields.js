@@ -16,6 +16,8 @@ export const schemaOptions = {
   autoIndex: false,
   autoCreate: false,
 };
+// Shared coordination metadata stays out of ordinary Mongoose projections.
+export const appointmentFence = { type: Number, select: false };
 export const reference = (ref, required = true) => ({
   type: mongoose.Schema.Types.ObjectId,
   ref,

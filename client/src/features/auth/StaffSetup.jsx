@@ -1,3 +1,4 @@
+import { adminRoot, useNotificationRead } from '../notifications/shared.jsx';
 import { Consultations } from '../doctor/Consultations.jsx';
 import { PatientClinicalRecords } from '../doctor/PatientClinicalRecords.jsx';
 import { PatientRecords } from '../admin/PatientRecords.jsx';
@@ -6,6 +7,7 @@ import {
   DoctorRecordCorrections,
 } from '../patient/RecordCorrections.jsx';
 import {
+  Bell,
   CalendarDays,
   ClipboardList,
   FolderHeart,
@@ -13,7 +15,7 @@ import {
   Settings,
   UsersRound,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { PortalLayout } from '../../components/portal/PortalShell.jsx';
@@ -45,6 +47,30 @@ import {
 } from './LiveStaffDashboard.jsx';
 import { AccountSecurity } from './AccountSecurity.jsx';
 import { useSession } from './SessionProvider.jsx';
+
+const DoctorAppointmentWorkspace = lazy(
+  () => import('../doctor/appointments/Workspace.jsx'),
+);
+const Analytics = lazy(() => import('../admin/reporting/Analytics.jsx'));
+const AdminNotifications = lazy(
+  () => import('../notifications/AdminNotifications.jsx'),
+);
+const AppointmentManagement = lazy(
+  () => import('../admin/appointments/Management.jsx'),
+);
+const DoctorManagement = lazy(async () => ({
+  default: (await import('../admin/DoctorManagement.jsx')).DoctorManagement,
+}));
+
+const ServiceManagement = lazy(async () => ({
+  default: (await import('../admin/ServiceManagement.jsx')).ServiceManagement,
+}));
+
+const DoctorSchedules = lazy(async () => ({
+  default: (await import('../admin/DoctorSchedules.jsx')).DoctorSchedules,
+}));
+
+const DoctorAccess = lazy(() => import('../service-access/StaffAccess.jsx'));
 
 export default function StaffSetup() {
   const { t } = useTranslation();
@@ -427,8 +453,12 @@ export function StaffHome() {
   const { t } = useTranslation();
   const { user, logout } = useSession();
   const { '*': route = 'dashboard' } = useParams();
+  const location = useLocation();
   const admin = user.role === 'ADMIN';
   const base = admin ? '/admin' : '/doctor';
+  const notificationAccess = useNotificationRead(
+    admin && !user.localPasswordOnly ? adminRoot + '/capability' : null,
+  );
   const copy = (key) => t('staffAuth.portal.' + key);
   const live = (key) => t('staffAuth.live.' + key);
   const dashboardTitle = t(admin ? 'staffAuth.admin' : 'staffAuth.doctor');
@@ -450,7 +480,10 @@ export function StaffHome() {
               ['patients', FolderHeart],
               ['consultations', ClipboardList],
               ['record-corrections', ClipboardList],
-              ['schedule', ClipboardList],
+              ['profile', UsersRound],
+              ['schedule', CalendarDays],
+              ['availability-requests', ClipboardList],
+              ['services', ClipboardList],
               ['settings', Settings],
             ].map(([id, Icon]) => ({
               id,
@@ -458,7 +491,22 @@ export function StaffHome() {
               label:
                 id === 'consultations'
                   ? t('consultations.title')
-                  : live('modules.' + id),
+                  : [
+                        'profile',
+                        'schedule',
+                        'availability-requests',
+                        'services',
+                      ].includes(id)
+                    ? t(
+                        'serviceAccess.' +
+                          {
+                            profile: 'profile',
+                            schedule: 'schedule',
+                            'availability-requests': 'requests',
+                            services: 'myServices',
+                          }[id],
+                      )
+                    : live('modules.' + id),
             })),
           ],
         },
@@ -479,8 +527,57 @@ export function StaffHome() {
         label: t('healthRecords.corrections'),
         Icon: ClipboardList,
       });
+  if (admin && !user.localPasswordOnly)
+    groups[0].items.splice(4, 0, {
+      id: 'specialties',
+      label: t('doctorManagement.specialties'),
+      Icon: ClipboardList,
+    });
+  if (admin && !user.localPasswordOnly) {
+    const items = groups[0].items;
+    const serviceItem = items.findIndex(({ id }) => id === 'services');
+    items[serviceItem] = {
+      ...items[serviceItem],
+      nested: true,
+      label: t('serviceManagement.title'),
+    };
+    items.splice(serviceItem + 1, 0, {
+      id: 'service-categories',
+      label: t('serviceManagement.categoriesTitle'),
+      Icon: ClipboardList,
+    });
+  }
+  if (admin && !user.localPasswordOnly) {
+    groups[0].items.push(
+      {
+        id: 'schedules',
+        nested: true,
+        label: t('schedules.title'),
+        Icon: CalendarDays,
+      },
+      {
+        id: 'availability-requests',
+        nested: true,
+        label: t('serviceAccess.requests'),
+        Icon: ClipboardList,
+      },
+    );
+  }
+  if (notificationAccess.data?.available) {
+    const items = groups[0].items;
+    const position = items.findIndex(({ id }) => id === 'sms');
+    items.splice(position < 0 ? items.length : position, position < 0 ? 0 : 1, {
+      id: 'notifications',
+      label: t('notificationManagement.title'),
+      Icon: Bell,
+    });
+  }
   const navItems = groups.flatMap(({ items }) => items);
   const view = route || 'dashboard';
+  const notificationView = Boolean(
+    notificationAccess.data?.available &&
+    /^notifications(?:\/(?:reminders|MH-N-\d{6,16}))?$/.test(view),
+  );
   const patientView =
     admin && (view === 'patients' || view.startsWith('patients/'));
   const doctorPatientView =
@@ -488,29 +585,104 @@ export function StaffHome() {
   const consultationView =
     !admin && (view === 'consultations' || view.startsWith('consultations/'));
   const correctionView = view === 'record-corrections';
-  const title = consultationView
-    ? t('consultations.title')
-    : correctionView
-      ? t('healthRecords.corrections')
-      : doctorPatientView
-        ? t('doctorRecords.' + (view === 'patients' ? 'title' : 'recordTitle'))
-        : patientView
+  const invitationsView =
+    admin &&
+    (view === 'doctors/invitations' ||
+      (view === 'doctors' &&
+        new URLSearchParams(location.search).get('action') === 'add'));
+  const managementView =
+    admin &&
+    !user.localPasswordOnly &&
+    !invitationsView &&
+    (view === 'doctors' ||
+      /^doctors\/[^/]+$/.test(view) ||
+      view === 'specialties');
+  const serviceView =
+    admin &&
+    !user.localPasswordOnly &&
+    (view === 'service-categories' ||
+      view === 'services' ||
+      /^services\/[^/]+$/.test(view));
+  const doctorAppointmentView =
+    !admin &&
+    !user.localPasswordOnly &&
+    /^appointments(?:\/(?:daily|weekly|unfinished|MH-A-\d{6,16}))?$/.test(view);
+  const appointmentView =
+    admin &&
+    !user.localPasswordOnly &&
+    /^appointments(?:\/(?:pending|review|calendar|MH-A-\d{6,16}))?$/.test(view);
+  const scheduleView =
+    admin &&
+    !user.localPasswordOnly &&
+    (view === 'schedules' || /^schedules\/[^/]+$/.test(view));
+  const requestView =
+    view === 'availability-requests' ||
+    /^availability-requests\/[^/]+$/.test(view);
+  const selfView = !admin && ['profile', 'schedule', 'services'].includes(view);
+  const accessView = !user.localPasswordOnly && (requestView || selfView);
+  const title = notificationView
+    ? t('notificationManagement.title')
+    : doctorAppointmentView
+      ? t('doctorAppointments.title')
+      : appointmentView
+        ? t('adminAppointments.title')
+        : accessView
           ? t(
-              'patientDirectory.' +
-                (view === 'patients/duplicates'
-                  ? 'duplicates'
-                  : view.endsWith('/edit')
-                    ? 'edit'
-                    : view === 'patients'
-                      ? 'title'
-                      : 'profile'),
+              'serviceAccess.' +
+                (requestView
+                  ? 'requests'
+                  : view === 'services'
+                    ? 'myServices'
+                    : view),
             )
-          : view === 'profile'
-            ? copy('profile')
-            : view === 'settings/security'
-              ? t('recoveryLive.accountSecurity')
-              : (navItems.find(({ id }) => id === view)?.label ??
-                copy('unavailable'));
+          : scheduleView
+            ? t('schedules.title')
+            : serviceView
+              ? t(
+                  'serviceManagement.' +
+                    (view === 'service-categories'
+                      ? 'categoriesTitle'
+                      : view === 'services'
+                        ? 'title'
+                        : 'detailTitle'),
+                )
+              : managementView
+                ? t(
+                    'doctorManagement.' +
+                      (view === 'specialties'
+                        ? 'specialties'
+                        : view === 'doctors'
+                          ? 'title'
+                          : 'profile'),
+                  )
+                : invitationsView
+                  ? t('doctorManagement.invite')
+                  : consultationView
+                    ? t('consultations.title')
+                    : correctionView
+                      ? t('healthRecords.corrections')
+                      : doctorPatientView
+                        ? t(
+                            'doctorRecords.' +
+                              (view === 'patients' ? 'title' : 'recordTitle'),
+                          )
+                        : patientView
+                          ? t(
+                              'patientDirectory.' +
+                                (view === 'patients/duplicates'
+                                  ? 'duplicates'
+                                  : view.endsWith('/edit')
+                                    ? 'edit'
+                                    : view === 'patients'
+                                      ? 'title'
+                                      : 'profile'),
+                            )
+                          : view === 'profile'
+                            ? copy('profile')
+                            : view === 'settings/security'
+                              ? t('recoveryLive.accountSecurity')
+                              : (navItems.find(({ id }) => id === view)
+                                  ?.label ?? copy('unavailable'));
   const labels = {
     navigation: copy('navigation'),
     open: copy('open'),
@@ -538,6 +710,14 @@ export function StaffHome() {
         />
       );
       break;
+    case 'reports':
+      if (admin)
+        content = (
+          <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
+            <Analytics passwordOnly={localPasswordOnly} />
+          </Suspense>
+        );
+      break;
     case 'profile':
       content = (
         <SectionCard title={user.displayName} description={labels.role} />
@@ -558,14 +738,22 @@ export function StaffHome() {
         </div>
       );
       break;
+    case 'doctors/invitations':
     case 'doctors':
-      if (admin)
+      if (admin && (localPasswordOnly || invitationsView))
         content = (
           <>
+            {invitationsView && (
+              <Link className="underline" to="/admin/doctors">
+                {t('doctorManagement.back')}
+              </Link>
+            )}
             <DoctorInvitations {...{ localPasswordOnly }} />
-            <Card>
-              <StaffManagement doctorOnly {...{ localPasswordOnly }} />
-            </Card>
+            {localPasswordOnly && (
+              <Card>
+                <StaffManagement doctorOnly {...{ localPasswordOnly }} />
+              </Card>
+            )}
           </>
         );
       break;
@@ -616,7 +804,35 @@ export function StaffHome() {
     >
       <div className="mx-auto flex max-w-[80rem] min-w-0 flex-col gap-5">
         <h1 className="text-page font-bold break-words">{title}</h1>
-        {consultationView ? (
+        {notificationView ? (
+          <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
+            <AdminNotifications view={view} />
+          </Suspense>
+        ) : doctorAppointmentView ? (
+          <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
+            <DoctorAppointmentWorkspace view={view} />
+          </Suspense>
+        ) : appointmentView ? (
+          <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
+            <AppointmentManagement view={view} />
+          </Suspense>
+        ) : accessView ? (
+          <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
+            <DoctorAccess {...{ admin, view }} />
+          </Suspense>
+        ) : scheduleView ? (
+          <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
+            <DoctorSchedules view={view} />
+          </Suspense>
+        ) : serviceView ? (
+          <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
+            <ServiceManagement view={view} back={location.state?.back} />
+          </Suspense>
+        ) : managementView ? (
+          <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
+            <DoctorManagement view={view} back={location.state?.back} />
+          </Suspense>
+        ) : consultationView ? (
           <Consultations view={view} />
         ) : doctorPatientView ? (
           <PatientClinicalRecords view={view} />

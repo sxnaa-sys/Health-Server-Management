@@ -1,3 +1,4 @@
+import { defenseEnabled } from '../../config/defense.js';
 import { readFile } from 'node:fs/promises';
 import { createVerificationRuntime } from '../runtime.js';
 import { installAuthIndexes } from '../indexes.js';
@@ -20,17 +21,26 @@ export async function loadRegistrationCatalog(env) {
 export async function configureRegistration(env, connection) {
   if (env.REGISTRATION_ENABLED !== 'true') return undefined;
   const simulation = env.OTP_PROVIDER === 'simulation';
+  const defense = defenseEnabled(env);
+  if (
+    simulation &&
+    !defense &&
+    !/^mongodb:\/\/127\.0\.0\.1:\d+\//.test(env.MONGODB_URI)
+  )
+    throw new Error(
+      'Simulated registration requires an approved database target',
+    );
   const capabilities = await connection.db.admin().command({ hello: 1 });
   if (!capabilities.setName && capabilities.msg !== 'isdbgrid')
     throw new Error('Registration requires transaction-capable MongoDB');
   const catalog = await loadRegistrationCatalog(env);
   // Explicit simulation is confined to its isolated development namespace.
   // Persistent live enrollment requires an operator-installed index plan.
-  if (simulation)
+  if (simulation && !defense)
     await installAuthIndexes(connection.db, {
       staff: env.STAFF_MFA_ENABLED === 'true',
     });
-  else {
+  else if (!defense) {
     const { inspectAuthIndexes } = await import('../indexes.js');
     const plan = await inspectAuthIndexes(connection.db);
     if (

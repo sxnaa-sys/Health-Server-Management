@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { Router } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.js';
 import { isDatabaseReady } from './config/database.js';
@@ -77,6 +78,29 @@ describe('Phase 1 HTTP API', () => {
       .expect(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('requires secure transport for production authenticated routes', async () => {
+    const login = Router().get('/me', (_req, res) => res.sendStatus(204));
+    const auth = {
+      origin: 'https://example.test',
+      sessions: (_req, _res, next) => next(),
+      login,
+    };
+    const options = { production: true, auth };
+    const insecure = await request(createApp(options))
+      .get('/api/auth/me')
+      .expect(403);
+    expect(insecure.body.error.code).toBe('SECURE_TRANSPORT_REQUIRED');
+    await request(createApp(options))
+      .get('/api/auth/me')
+      .set('X-Forwarded-Proto', 'https')
+      .expect(403);
+    await request(createApp({ ...options, trustProxy: '127.0.0.1' }))
+      .get('/api/auth/me')
+      .set('X-Forwarded-Proto', 'https')
+      .expect(204);
+    await request(createApp({ auth })).get('/api/auth/me').expect(204);
   });
 
   it('rejects unsupported query parameters and malformed or oversized JSON', async () => {

@@ -17,6 +17,10 @@ export async function incrementRateCounter(
 ) {
   const resetAt = new Date(now + windowMs);
   const timestamp = new Date(now);
+  const windowOpen = { $gt: ['$resetAt', timestamp] };
+  const blockActive = {
+    $and: [windowOpen, { $gt: ['$count', limit] }],
+  };
   const update = [
     {
       $set: {
@@ -25,10 +29,10 @@ export async function incrementRateCounter(
         },
         count: {
           $cond: [
-            { $gt: ['$resetAt', timestamp] },
+            windowOpen,
             {
               $cond: [
-                { $gt: ['$blockedUntil', timestamp] },
+                { $and: [blockActive, { $gt: ['$blockedUntil', timestamp] }] },
                 '$count',
                 { $add: ['$count', 1] },
               ],
@@ -37,7 +41,7 @@ export async function incrementRateCounter(
           ],
         },
         blockedUntil: {
-          $cond: [{ $gt: ['$resetAt', timestamp] }, '$blockedUntil', timestamp],
+          $cond: [blockActive, '$blockedUntil', new Date(0)],
         },
       },
     },

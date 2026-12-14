@@ -1,3 +1,14 @@
+import { defenseEnabled } from '../config/defense.js';
+import { mountReporting } from '../reporting/routes.js';
+import { mountNotificationManagement } from '../notifications/management/routes.js';
+import { mountDoctorAppointments } from '../appointments/doctor/routes.js';
+import { mountAppointmentManagement } from '../appointments/admin/routes.js';
+import { mountBooking } from '../appointments/booking/routes.js';
+import { mountAppointmentAvailability } from '../appointments/availability/routes.js';
+import { mountServiceAccess } from '../service-access/routes.js';
+import { mountScheduling } from '../scheduling/routes.js';
+import { mountServiceManagement } from '../catalog/service-management.js';
+import { mountDoctorManagement } from '../catalog/doctor-management.js';
 import { mountReleasedRecords } from '../patients/released-records.js';
 import { mountConsultations } from '../patients/consultations.js';
 import { mountDoctorRecords } from '../patients/doctor-records.js';
@@ -22,6 +33,7 @@ import {
 import { idle, staff } from './policy.js';
 import { createRateLimiter } from './rate-limit.js';
 import {
+  hasRecentStaffMfa,
   authenticate,
   authorize,
   destroySession,
@@ -85,7 +97,8 @@ export function eligiblePatient(account, env) {
     env.NODE_ENV === 'development' &&
     env.OTP_PROVIDER === 'simulation' &&
     env.REGISTRATION_ENABLED === 'true' &&
-    env.MONGODB_DB_NAME === 'manito_health_registration_dev'
+    (env.MONGODB_DB_NAME === 'manito_health_registration_dev' ||
+      defenseEnabled(env))
   );
 }
 
@@ -249,11 +262,9 @@ export async function createLoginRoutes({
 
   const managementProof = async (req, res, next) => {
     if (!req.principal.localAdminPassword) {
-      const age = clock() - req.session.auth.mfaVerifiedAt;
+      const recent = hasRecentStaffMfa(req.session.auth, clock());
       delete res.locals.validated.body.currentPassword;
-      return age >= 0 && age < 300_000
-        ? next()
-        : failure(res, 403, 'MFA_REQUIRED');
+      return recent ? next() : failure(res, 403, 'MFA_REQUIRED');
     }
     const rate = await limits.forBinding(
       'accountSecurity',
@@ -285,9 +296,37 @@ export async function createLoginRoutes({
     delete res.locals.validated.body.currentPassword;
     next();
   };
+  mountAppointmentAvailability(router, {
+    authenticated,
+    env,
+    clock,
+    limits,
+    record,
+  });
+  mountBooking(router, { authenticated, env, clock, limits, record });
+  mountAppointmentManagement(router, {
+    authenticated,
+    env,
+    clock,
+    limits,
+    record,
+    managementProof,
+  });
+  mountDoctorAppointments(router, {
+    authenticated,
+    env,
+    clock,
+    limits,
+    record,
+    managementProof,
+  });
+  mountServiceAccess(router, { authenticated, env, clock });
+  mountScheduling(router, { authenticated, env, clock });
+  mountServiceManagement(router, { authenticated, env });
+  mountDoctorManagement(router, { authenticated, managementProof, env });
   mountPatientDirectory(router, { authenticated, managementProof, clock, env });
   mountDoctorRecords(router, { authenticated, managementProof, env });
-  mountConsultations(router, { authenticated, env });
+  mountConsultations(router, { authenticated, env, clock });
   mountReleasedRecords(router, { authenticated, env, managementProof, clock });
   mountGuardianRoutes(router, {
     env,
@@ -298,6 +337,8 @@ export async function createLoginRoutes({
   });
 
   mountContactSecurity(router, { env, limits, authenticated, clock });
+  mountNotificationManagement(router, { env, limits, authenticated, clock });
+  mountReporting(router, { env, clock, authenticated });
   mountAccountSecurity(router, {
     env,
     limits,

@@ -124,6 +124,7 @@ export async function reviewDuplicate(
     await row.save({ session });
     await patientAudit('DUPLICATE_REVIEWED', 'DUPLICATE_REVIEW', row._id, {
       actorAccountId,
+      actorRole: principal.role,
       requestId,
       session,
       actionReason: reviewReason,
@@ -210,7 +211,13 @@ export async function setPatientArchive(
       archive ? 'PROFILE_ARCHIVED' : 'PROFILE_RESTORED',
       'PATIENT_PROFILE',
       profile._id,
-      { session, actorAccountId, requestId, actionReason },
+      {
+        session,
+        actorAccountId,
+        actorRole: principal.role,
+        requestId,
+        actionReason,
+      },
     );
     return administrativeProjection(profile);
   });
@@ -261,6 +268,7 @@ export async function grantCare(
     await patientAudit('CARE_GRANTED', 'CARE_GRANT', row._id, {
       session,
       actorAccountId,
+      actorRole: principal.role,
       requestId,
       actionReason: grantReason,
     });
@@ -287,6 +295,7 @@ export async function revokeCare(principal, id, actionReason, requestId) {
     await patientAudit('CARE_REVOKED', 'CARE_GRANT', row._id, {
       session,
       actorAccountId,
+      actorRole: principal.role,
       requestId,
       actionReason,
     });

@@ -64,6 +64,11 @@ export function SessionProvider({ children }) {
     [update],
   );
 
+  const endRevokedSession = useCallback(
+    () => clear('UNAUTHENTICATED', 'signed-out'),
+    [clear],
+  );
+
   const refresh = useCallback(
     (block = false) => {
       if (
@@ -198,7 +203,7 @@ export function SessionProvider({ children }) {
     refresh,
     login: (body) => run('/login', body),
     logout: () => run('/logout'),
-    endRevokedSession: () => clear('UNAUTHENTICATED', 'signed-out'),
+    endRevokedSession,
     verifyStaff: (path, code) => run(path, { code }),
   };
   const warning =

@@ -1,3 +1,4 @@
+import { restoreLegacyGuardianDraft } from './legacy-guardian-fixture.js';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
@@ -20,6 +21,19 @@ import { provisionFirstAdministrator } from '../src/auth/staff/bootstrap.js';
 import { DuplicateReview } from '../src/patients/models.js';
 import { parseEnv } from '../src/config/env.js';
 
+import { PatientSummary } from '../src/patients/models.js';
+import {
+  allocatePatientId,
+  createPatientProfile,
+} from '../src/patients/identity.js';
+import {
+  browserEnabled,
+  browserOrigin,
+  exerciseGuardianBrowser,
+  exerciseAdultEnrollmentBrowser,
+  withRecordBrowser,
+} from './records.browser.js';
+
 assert.equal(process.env.NODE_ENV, 'test');
 const port = Number(process.env.MANITO_TEST_MONGO_PORT);
 assert(
@@ -28,6 +42,7 @@ assert(
 const key = () => randomBytes(32).toString('base64url');
 const env = parseEnv({
   NODE_ENV: 'development',
+  ...(browserEnabled && { CLIENT_URL: browserOrigin }),
   MONGODB_URI: `mongodb://127.0.0.1:${port}/?replicaSet=manitoTest`,
   MONGODB_DB_NAME: 'manito_health_registration_dev',
   ADMIN_LOCAL_PASSWORD_LOGIN: 'true',
@@ -68,17 +83,16 @@ try {
     },
     { localOnly: true },
   );
-  const app = createApp({
-    auth: {
-      origin: env.CLIENT_URL,
-      registration,
-      sessions: sessionMiddleware(
-        env,
-        createMongoSessionStore(mongoose.connection, env),
-      ),
-      login: await createLoginRoutes({ env }),
-    },
-  });
+  const auth = {
+    origin: env.CLIENT_URL,
+    registration,
+    sessions: sessionMiddleware(
+      env,
+      createMongoSessionStore(mongoose.connection, env),
+    ),
+    login: await createLoginRoutes({ env }),
+  };
+  const app = createApp({ auth });
   const guardian = request.agent(app);
   const admin = request.agent(app);
   const url = (path) => '/api/auth' + path;
@@ -92,7 +106,7 @@ try {
       .send(body);
   };
   await guardian.get(url('/patient/profiles')).expect(401);
-  const registrationResponse = await post(guardian, '/register', {
+  const legacy = {
     submissionId: randomUUID(),
     mode: 'guardian',
     mobileNumber: mobile,
@@ -114,9 +128,12 @@ try {
       municipality: 'fixture-town-a',
       barangay: 'fixture-village-a',
     },
-  });
-  assert.equal(registrationResponse.status, 201);
-  const { challengeId } = registrationResponse.body.data;
+  };
+  const { challengeId } = await restoreLegacyGuardianDraft(
+    guardian,
+    post,
+    legacy,
+  );
   const code = (
     await post(guardian, '/registration/simulation', { challengeId })
   ).body.data.code;
@@ -155,15 +172,21 @@ try {
   });
   const dependentId = String(pending.dependentPatientProfileId);
   const review = '/admin/guardian-relationships';
+  const health = '/patient/records/' + dependentId;
+  await guardian.get(url(health + '/overview')).expect(404);
   const profiles = '/patient/profiles';
   await guardian.get(url(review)).expect(403);
   await admin.get(url(profiles)).expect(403);
   await guardian.get(url(profiles + '/' + dependentId)).expect(404);
   assert.deepEqual((await guardian.get(url(profiles))).body.data, []);
+  // The initial enrollment requests demographics only. Seed the additional
+  // requested scope in this isolated fixture before exercising the approval.
+  pending.requestedScopes = ['ADMINISTRATIVE_PROFILE', 'RELEASED_SUMMARIES'];
+  await pending.save();
   const approve = {
     confirmed: true,
     verificationConfirmed: true,
-    approvedScopes: ['ADMINISTRATIVE_PROFILE'],
+    approvedScopes: ['ADMINISTRATIVE_PROFILE', 'RELEASED_SUMMARIES'],
     currentPassword: adminPassword,
   };
   const action = review + '/' + pending.id + '/approve';
@@ -180,7 +203,17 @@ try {
     concurrent(action, approve),
     concurrent(action, approve),
   ]);
-  assert.deepEqual(approvals.map((entry) => entry.status).sort(), [200, 409]);
+  assert.deepEqual(
+    approvals.map((entry) => entry.status).sort(),
+    [200, 409],
+    JSON.stringify(
+      approvals.map((entry) => ({
+        status: entry.status,
+        code: entry.body.error?.code,
+        retryAfter: entry.headers['retry-after'],
+      })),
+    ),
+  );
   assert.equal(
     approvals.find((entry) => entry.status === 200).body.data.status,
     'APPROVED',
@@ -192,10 +225,32 @@ try {
     profiles + '/' + dependentId + '/select',
     {},
   );
-  assert.equal(selected.status, 200);
-  assert.deepEqual(selected.body.data.approvedScopes, [
-    'ADMINISTRATIVE_PROFILE',
-  ]);
+  assert.equal(selected.status, 404);
+  await guardian.get(url(health + '/personal')).expect(200);
+  const doctorId = new mongoose.Types.ObjectId();
+  const [privateSummary, sharedSummary] = await PatientSummary.create(
+    ['PATIENT', 'PATIENT_AND_GUARDIAN'].map((audience) => ({
+      patientProfileId: dependentId,
+      encounterId: new mongoose.Types.ObjectId(),
+      doctorId,
+      audience,
+      summary: 'Synthetic summary for ' + audience,
+      status: 'RELEASED',
+      sourceVersion: 0,
+      releasedAt: new Date(),
+    })),
+  );
+  await guardian
+    .get(url(health + '/summaries/' + privateSummary.id))
+    .expect(404);
+  const summaries = await guardian.get(url(health + '/summaries')).expect(200);
+  assert.deepEqual(
+    summaries.body.data.rows.map(({ id }) => id),
+    [sharedSummary.id],
+  );
+  await guardian
+    .get(url(health + '/summaries/' + sharedSummary.id))
+    .expect(200);
   assert.equal((await guardian.get(url('/me'))).body.data.user.id, accountId);
   await guardian
     .get(url(profiles + '/' + new mongoose.Types.ObjectId()))
@@ -215,30 +270,101 @@ try {
     currentPassword: adminPassword,
     reason: 'AUTHORITY_CHANGED',
   };
-  const revocations = await Promise.all([
-    concurrent(revokePath, revokeBody),
-    concurrent(revokePath, revokeBody),
-  ]);
-  assert.deepEqual(revocations.map((entry) => entry.status).sort(), [200, 409]);
+  async function revoke() {
+    const revocations = await Promise.all([
+      concurrent(revokePath, revokeBody),
+      concurrent(revokePath, revokeBody),
+    ]);
+    assert.deepEqual(
+      revocations.map((entry) => entry.status).sort(),
+      [200, 409],
+    );
+  }
+  if (browserEnabled) {
+    const patientId = await allocatePatientId(mongoose.connection.db);
+    const own = await mongoose.connection.transaction((session) =>
+      createPatientProfile(
+        {
+          firstName: 'Synthetic',
+          lastName: 'Personal',
+          dateOfBirth: '1985-05-01',
+        },
+        {
+          actorAccountId: accountId,
+          registrationSource: 'ONLINE_SELF',
+          patientId,
+          requestId: randomUUID(),
+          session,
+        },
+      ),
+    );
+    await withRecordBrowser(auth, (browser) =>
+      exerciseGuardianBrowser(
+        browser,
+        { mobile, password, dependentId, ownId: own.id },
+        revoke,
+      ),
+    );
+  } else await revoke();
+  await guardian.get(url(health + '/overview')).expect(404);
+  await guardian.get(url(health + '/personal')).expect(404);
+  await guardian.get(url(health + '/notifications')).expect(404);
+  await guardian
+    .get(url(health + '/summaries/' + sharedSummary.id))
+    .expect(404);
   await guardian.get(url(profiles + '/' + dependentId)).expect(404);
   assert.equal(await PatientProfile.countDocuments({ _id: dependentId }), 1);
   const input = {
     ...dependent,
     submissionId: randomUUID(),
     relationshipType: 'legalGuardian',
-    requestedScopes: ['ADMINISTRATIVE_PROFILE'],
     authorityConfirmed: true,
   };
-  const requestPath = '/patient/guardian-relationships';
+  const requestPath = '/patient/child-appointments';
+  assert.equal(
+    (await post(guardian, '/patient/guardian-relationships', input)).status,
+    404,
+  );
   assert.equal(
     (await post(guardian, requestPath, { ...input, status: 'APPROVED' }))
       .status,
     400,
   );
+  // A pre-normalization profile still blocks a second identifier.
+  await PatientProfile.collection.updateOne(
+    { _id: dependent._id },
+    { $unset: { matchFirst: '', matchLast: '' } },
+  );
+  const initialCounter = await mongoose.connection.db
+    .collection('patient_counters')
+    .findOne({ _id: 'patient' });
   const newRequest = await post(guardian, requestPath, input);
-  assert.equal(newRequest.status, 201);
-  assert.equal((await post(guardian, requestPath, input)).status, 409);
-  const newRow = await GuardianRelationship.findById(newRequest.body.data.id);
+  assert.equal(newRequest.status, 202);
+  assert.deepEqual(newRequest.body.data, { status: 'PENDING_REVIEW' });
+  assert.equal((await post(guardian, requestPath, input)).status, 202);
+  const newRow = await GuardianRelationship.findOne({
+    submissionId: input.submissionId,
+  });
+  assert.equal(newRow.identityReviewRequired, true);
+  assert.equal(newRow.status, 'IDENTITY_REVIEW');
+  assert.equal(String(newRow.dependentPatientProfileId), dependentId);
+  assert.equal(
+    (
+      await mongoose.connection.db
+        .collection('patient_counters')
+        .findOne({ _id: 'patient' })
+    ).sequence,
+    initialCounter.sequence,
+  );
+  assert.equal(
+    (
+      await post(admin, review + '/' + newRow.id + '/approve', {
+        ...approve,
+        approvedScopes: ['VIEW_APPOINTMENTS'],
+      })
+    ).status,
+    409,
+  );
   assert.equal(
     (
       await post(admin, review + '/' + newRow.id + '/reject', {
@@ -317,10 +443,11 @@ try {
       .status,
     200,
   );
-  const own = await other
-    .get(url(profiles + '/' + otherProfile.id))
-    .expect(200);
-  assert.equal(own.body.data.kind, 'own');
+  const own = await other.get(url(profiles)).expect(200);
+  assert.deepEqual(
+    own.body.data.map(({ id, kind }) => ({ id, kind })),
+    [{ id: otherProfile.id, kind: 'own' }],
+  );
   await other.get(url(profiles + '/' + dependentId)).expect(404);
   const directory = '/admin/patients';
   const record = directory + '/' + otherProfile.patientId;
@@ -328,9 +455,9 @@ try {
   await other.get(url(directory)).expect(403);
   const stats = (await admin.get(url(directory + '/statistics')).expect(200))
     .body.data;
-  assert.equal(stats.total, 3);
-  assert.equal(stats.active, 3);
-  assert.equal(stats.newThisMonth, 3);
+  assert.equal(stats.total, browserEnabled ? 3 : 2);
+  assert.equal(stats.active, browserEnabled ? 3 : 2);
+  assert.equal(stats.newThisMonth, browserEnabled ? 3 : 2);
   assert.equal(
     (await admin.get(url(directory + '?page=999')).expect(200)).body.data.page,
     1,
@@ -357,7 +484,7 @@ try {
   assert.equal(
     (await post(admin, directory + '/search', { representation: 'GUARDIAN' }))
       .body.data.total,
-    2,
+    1,
   );
   const details = (await admin.get(url(record)).expect(200)).body.data;
   assert.equal(details.account.mobileVerified, true);
@@ -457,18 +584,124 @@ try {
     reason: 'IDENTITY_REVIEW',
     currentPassword: adminPassword,
   }).expect(200);
-  assert.equal(await PatientProfile.countDocuments(), 3);
+  assert.equal(await PatientProfile.countDocuments(), browserEnabled ? 3 : 2);
   console.log(
     'Administrator directory integration passed: verified enrollment, scoped projections, statistics, search, editing, conflict handling, review, history and archive/restore.',
   );
+  const newChild = (lastName) => ({
+    firstName: 'Synthetic',
+    lastName,
+    dateOfBirth: '2018-08-12',
+    relationshipType: 'father',
+    authorityConfirmed: true,
+    submissionId: randomUUID(),
+  });
+  const first = newChild('Racechild');
+  const racing = newChild('Racechild');
+  const sibling = newChild('Siblingchild');
+  const guardianCsrf = (await guardian.get(url('/csrf')).expect(200)).body.data
+    .csrfToken;
+  const requestChild = (values) =>
+    guardian
+      .post(url(requestPath))
+      .set('Origin', env.CLIENT_URL)
+      .set('X-CSRF-Token', guardianCsrf)
+      .send(values);
+  const counter = () =>
+    mongoose.connection.db
+      .collection('patient_counters')
+      .findOne({ _id: 'patient' });
+  const previousSequence = (await counter()).sequence;
+  const processed = await Promise.all([
+    requestChild(first),
+    requestChild(first),
+    requestChild(racing),
+    requestChild(sibling),
+  ]);
+  for (const entry of processed) {
+    assert.equal(entry.status, 202);
+    assert.deepEqual(entry.body.data, { status: 'PENDING_REVIEW' });
+  }
+  assert.equal((await counter()).sequence, previousSequence + 2);
+  const receipt = await GuardianRelationship.findOne({
+    guardianAccountId: accountId,
+    intakeReceipt: true,
+  });
+  assert(receipt);
+  assert.equal(
+    (
+      await requestChild({
+        ...sibling,
+        submissionId: receipt.submissionId,
+        lastName: 'Alteredretry',
+      })
+    ).status,
+    202,
+  );
+  assert.equal((await counter()).sequence, previousSequence + 2);
+  const children = await PatientProfile.find({
+    lastName: { $in: ['Racechild', 'Siblingchild'] },
+  }).lean();
+  assert.equal(children.length, 2);
+  assert.equal(new Set(children.map((child) => child.patientId)).size, 2);
+  assert(
+    children.every(
+      (child) => !child.accountId && !child.email && !child.mobileNumber,
+    ),
+  );
+  const childLinks = await GuardianRelationship.find({
+    guardianAccountId: accountId,
+    dependentPatientProfileId: { $in: children.map((child) => child._id) },
+    status: 'PENDING_REVIEW',
+  }).lean();
+  assert.equal(childLinks.length, 2);
+  const childApproval = {
+    ...approve,
+    approvedScopes: ['REQUEST_APPOINTMENT', 'VIEW_APPOINTMENTS'],
+  };
+  for (const link of childLinks)
+    await post(admin, review + '/' + link._id + '/approve', childApproval).then(
+      (result) => assert.equal(result.status, 200),
+    );
+  const childRoster = (agent) =>
+    agent
+      .get(url(requestPath))
+      .expect(200)
+      .then(({ body }) => body.data.profiles);
+  assert.deepEqual(
+    (await childRoster(guardian)).map(({ id }) => id).sort(),
+    children.map(({ _id }) => String(_id)).sort(),
+  );
+  assert.deepEqual(await childRoster(other), []);
+  for (const child of children)
+    await guardian
+      .get(url('/patient/records/' + child._id + '/overview'))
+      .expect(404);
+  await GuardianRelationship.updateOne(
+    { _id: childLinks[0]._id },
+    { $set: { expiresAt: new Date(Date.now() - 1000) } },
+  );
+  assert.equal((await childRoster(guardian)).length, 1);
+  await PatientProfile.updateOne(
+    { _id: childLinks[1].dependentPatientProfileId },
+    { $set: { dateOfBirth: '2000-08-12' } },
+  );
+  assert.deepEqual(await childRoster(guardian), []);
   await User.updateOne(
     { _id: otherAccount.id },
     { $set: { status: 'SUSPENDED' } },
   );
-  await other.get(url(profiles + '/' + otherProfile.id)).expect(401);
+  await other.get(url(profiles)).expect(401);
   await other.get(url(directory)).expect(401);
+  if (browserEnabled)
+    await withRecordBrowser(auth, (browser) =>
+      exerciseAdultEnrollmentBrowser(browser, {
+        mobile: '09170000970',
+        password,
+      }),
+    );
   console.log(
-    'Guardian integration passed: registration, OTP, scoped review/switching, adult restriction, revocation, duplicate request, rejection, and protected projections.',
+    'Guardian integration passed: registration, OTP, scoped child review, multiple siblings, concurrent intake and retry, maturity, expiry, revocation, duplicate review, and protected projections.',
   );
 } finally {
   await mongoose.disconnect();

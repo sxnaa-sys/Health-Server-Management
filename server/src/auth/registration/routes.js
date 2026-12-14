@@ -1,3 +1,4 @@
+import { defenseEnabled } from '../../config/defense.js';
 import { createHmac } from 'node:crypto';
 import { Router } from 'express';
 import mongoose from 'mongoose';
@@ -48,7 +49,8 @@ export function createRegistrationRoutes({
   if (
     simulation &&
     (env.NODE_ENV !== 'development' ||
-      env.MONGODB_DB_NAME !== 'manito_health_registration_dev')
+      (env.MONGODB_DB_NAME !== 'manito_health_registration_dev' &&
+        !defenseEnabled(env)))
   )
     throw new Error('Simulation requires a separate local development context');
   const limits = createRateLimiter({
@@ -166,6 +168,8 @@ export function createRegistrationRoutes({
         if (previous.submissionId !== parsed.submissionId) return conflict(res);
         return success(res, await view(previous));
       }
+      if (parsed.mode !== 'self')
+        return fail(res, 400, 'ADULT_ACCOUNT_REQUIRED');
       const emailNormalized = parsed.email?.toLowerCase();
       if (await storage.registered(parsed.mobileNumber, emailNormalized))
         return conflict(res);

@@ -6,6 +6,7 @@ import {
   parseCalendarDate,
   shiftDate,
 } from '../../utils/date-time.js';
+import { ageOn } from '../auth/validation.js';
 import { normalizePhilippineMobile } from '../../utils/phone.js';
 
 export const account = Object.freeze({
@@ -48,7 +49,6 @@ export function createPatientWorkspace(
   clock = () => new Date(),
   empty = false,
 ) {
-  let active = primary;
   let optionalReminders = true;
   const today = operationalCalendarDate(clock());
   const profiles = [
@@ -206,9 +206,11 @@ export function createPatientWorkspace(
   const submitted = new Map();
   const contact = {};
   const corrections = new Set();
-  const families = () =>
+  const childRequests = () =>
     profiles
-      .filter((profile) => profile.accountId === account.id)
+      .filter(
+        (profile) => profile.accountId === account.id && profile.id !== primary,
+      )
       .map(({ id, name, relation, status }) => ({
         id,
         name,
@@ -220,244 +222,250 @@ export function createPatientWorkspace(
       (entry) =>
         entry.id === id &&
         entry.accountId === account.id &&
-        entry.status === 'authorized',
+        entry.status === 'authorized' &&
+        (id === primary || isMinor(entry.birth)),
     );
   }
-  const eligible = () =>
-    families().filter(({ status }) => status === 'authorized');
-  const getProfile = () => {
-    const { id, name, relation, birth } = authorized(active);
-    return { id, name, relation, birth };
+  const isMinor = (birth) => {
+    const age = ageOn(birth, operationalCalendarDate(clock()));
+    return age !== null && age < 18;
   };
-  const findAppointment = (id) =>
-    rows.find(
-      (item) =>
-        item.id === id &&
-        item.patientId === active &&
-        authorized(item.patientId) &&
-        appointmentStatuses.includes(item.status),
-    );
-  const findRecord = (id) =>
-    records.find(
-      (item) =>
-        item.id === id &&
-        item.patientId === active &&
-        authorized(item.patientId) &&
-        item.released === true &&
-        item.grant === account.id,
-    );
-  const getAppointments = () =>
-    rows
-      .filter(({ id }) => findAppointment(id))
-      .map((row) => structuredClone(row));
-  const notifications = () =>
-    notices
-      .filter(({ appointmentId }) => findAppointment(appointmentId))
-      .map((row) => ({ ...row }));
-  function event(entry, kind) {
-    entry.events.push({ kind, at: clock().toISOString() });
-  }
-  function notify(entry, kind) {
-    notices.push({
-      id: `NOTICE-DEMO-${notices.length + 1}`,
-      kind,
-      appointmentId: entry.id,
-      at: clock().toISOString(),
-      read: false,
-    });
-  }
-  function slots(date) {
-    const first = operationalCalendarDate(clock());
-    if (
-      empty ||
-      !parseCalendarDate(date) ||
-      date < first ||
-      date > shiftDate(first, 10) ||
-      parseCalendarDate(date).getUTCDay() === 0
-    )
-      return [];
-    return times
-      .filter((time) => instant({ date, time }) > clock().getTime())
-      .map((time) => ({ id: time, time }));
-  }
-  function canChange(id) {
-    const row = findAppointment(id);
-    return Boolean(
-      row?.status === 'approved' &&
-      row.confirmed &&
-      instant(row.confirmed) > clock().getTime() &&
-      !row.changes,
-    );
-  }
-  function change(id, kind, values = {}) {
-    const row = findAppointment(id);
-    if (
-      !canChange(id) ||
-      !['cancellation', 'reschedule'].includes(kind) ||
-      values.confirm !== true
-    )
-      return { error: 'changeUnavailable' };
-    if (
-      kind === 'reschedule' &&
-      (!slots(values.date).some(({ id }) => id === values.time) ||
-        (row.confirmed.date === values.date &&
-          row.confirmed.time === values.time))
-    )
-      return { error: 'slotUnavailable' };
-    row.changes = {
-      kind,
-      status: 'pending',
-      ...(kind === 'reschedule' && dateTime(values.date, values.time)),
+  const eligibleChildren = () =>
+    childRequests().filter(({ id }) => authorized(id));
+  function view(active) {
+    const getProfile = () => {
+      const { id, name, relation, birth } = authorized(active);
+      return { id, name, relation, birth };
     };
-    if (row.proposal?.response === 'awaiting')
-      row.proposal.response = 'alternative';
-    event(row, kind);
-    notify(row, 'update');
-    return { id };
-  }
-  return {
-    profile: getProfile,
-    eligible,
-    families,
-    slots,
-    canChange,
-    appointments: getAppointments,
-    getAppointment: (id) => {
-      const row = findAppointment(id);
-      return row ? structuredClone(row) : undefined;
-    },
-    getRecord: (id) => {
-      const row = findRecord(id);
-      return row ? { ...row } : undefined;
-    },
-    summaries: () =>
-      records
-        .filter(({ id }) => findRecord(id))
-        .map(({ id, date, encounter }) => ({ id, date, encounter })),
-    notifications,
-    switchProfile(id) {
-      if (!authorized(id)) return false;
-      active = id;
-      return true;
-    },
-    dashboard() {
-      const all = getAppointments();
-      const upcoming = all
-        .filter(
-          (row) =>
-            row.status === 'inProgress' ||
-            (row.status === 'approved' &&
-              instant(row.confirmed) > clock().getTime()),
-        )
-        .sort(
-          (a, b) =>
-            Number(b.status === 'inProgress') -
-              Number(a.status === 'inProgress') ||
-            instant(a.confirmed) - instant(b.confirmed),
-        );
-      return {
-        upcoming: upcoming[0],
-        pending: all.filter(({ status }) => status === 'pending'),
-        attention: all.find((row) => row.proposal?.response === 'awaiting'),
-      };
-    },
-    book(input, token) {
-      if (typeof token !== 'object' || token === null)
-        return { error: 'invalidBooking' };
-      const parsed = fields.safeParse(input);
-      if (!parsed.success || !authorized(input.patientId))
-        return { error: 'invalidBooking' };
-      if (submitted.has(token)) {
-        const previous = submitted.get(token);
-        return previous.patientId === input.patientId
-          ? { id: previous.id, patientId: previous.patientId }
-          : { error: 'invalidBooking' };
-      }
+    const findAppointment = (id) =>
+      rows.find(
+        (item) =>
+          item.id === id &&
+          item.patientId === active &&
+          authorized(item.patientId) &&
+          appointmentStatuses.includes(item.status),
+      );
+    const findRecord = (id) =>
+      records.find(
+        (item) =>
+          item.id === id &&
+          item.patientId === active &&
+          authorized(item.patientId) &&
+          item.released === true &&
+          item.grant === account.id,
+      );
+    const getAppointments = () =>
+      rows
+        .filter(({ id }) => findAppointment(id))
+        .map((row) => structuredClone(row));
+    const notifications = () =>
+      notices
+        .filter(({ appointmentId }) => findAppointment(appointmentId))
+        .map((row) => ({ ...row }));
+    function event(entry, kind) {
+      entry.events.push({ kind, at: clock().toISOString() });
+    }
+    function notify(entry, kind) {
+      notices.push({
+        id: `NOTICE-DEMO-${notices.length + 1}`,
+        kind,
+        appointmentId: entry.id,
+        at: clock().toISOString(),
+        read: false,
+      });
+    }
+    function slots(date) {
+      const first = operationalCalendarDate(clock());
       if (
-        (input.doctor &&
-          !preferredDoctors(input.type).includes(input.doctor)) ||
-        !slots(input.date).some(({ id }) => id === input.time)
+        empty ||
+        !parseCalendarDate(date) ||
+        date < first ||
+        date > shiftDate(first, 10) ||
+        parseCalendarDate(date).getUTCDay() === 0
       )
-        return { error: 'slotUnavailable' };
-      const row = {
-        id: `APT-DEMO-${String(rows.length + 1).padStart(3, '0')}`,
-        patientId: input.patientId,
-        type: input.type,
-        status: 'pending',
-        requested: dateTime(input.date, input.time),
-        preferred: input.doctor,
-        assigned: '',
-        confirmed: null,
-        reminder: 'unavailable',
-        events: [],
-      };
-      event(row, 'submitted');
-      rows.push(row);
-      submitted.set(token, row);
-      notify(row, 'update');
-      return { id: row.id, patientId: row.patientId };
-    },
-    change,
-    respond(id, response, acknowledged) {
+        return [];
+      return times
+        .filter((time) => instant({ date, time }) > clock().getTime())
+        .map((time) => ({ id: time, time }));
+    }
+    function canChange(id) {
+      const row = findAppointment(id);
+      return Boolean(
+        row?.status === 'approved' &&
+        row.confirmed &&
+        instant(row.confirmed) > clock().getTime() &&
+        !row.changes,
+      );
+    }
+    function change(id, kind, values = {}) {
       const row = findAppointment(id);
       if (
         !canChange(id) ||
-        row.proposal?.response !== 'awaiting' ||
-        instant(row.proposal) <= clock().getTime() ||
-        acknowledged !== true ||
-        !['accepted', 'declinedProposal'].includes(response)
+        !['cancellation', 'reschedule'].includes(kind) ||
+        values.confirm !== true
       )
         return { error: 'changeUnavailable' };
-      row.proposal.response = response;
-      event(row, response);
+      if (
+        kind === 'reschedule' &&
+        (!slots(values.date).some(({ id }) => id === values.time) ||
+          (row.confirmed.date === values.date &&
+            row.confirmed.time === values.time))
+      )
+        return { error: 'slotUnavailable' };
+      row.changes = {
+        kind,
+        status: 'pending',
+        ...(kind === 'reschedule' && dateTime(values.date, values.time)),
+      };
+      if (row.proposal?.response === 'awaiting')
+        row.proposal.response = 'alternative';
+      event(row, kind);
       notify(row, 'update');
       return { id };
-    },
-    requestDependent(input) {
-      const parsed = dependentSchema.safeParse(input);
-      if (
-        !parsed.success ||
-        !parseCalendarDate(input.birth) ||
-        input.birth > operationalCalendarDate(clock())
-      )
-        return { error: 'invalidDependent' };
-      profiles.push({
-        id: `PAT-DEMO-${String(profiles.length + 1).padStart(3, '0')}`,
-        name: `${parsed.data.first} ${parsed.data.last}`,
-        relation: parsed.data.relation,
-        accountId: account.id,
-        status: 'verification',
-      });
-      return { ok: true };
-    },
-    markRead(id) {
-      if (notifications().some((item) => item.id === id))
-        notices.find((item) => item.id === id).read = true;
-    },
-    markAll() {
-      notifications().forEach(({ id }) => {
-        notices.find((item) => item.id === id).read = true;
-      });
-    },
-    reminders: () => ({ enabled: optionalReminders, mobile: account.mobile }),
-    setReminders(value) {
-      if (typeof value === 'boolean') optionalReminders = value;
-    },
-    corrections: () => corrections.has(active),
-    requestCorrection() {
-      corrections.add(active);
-      return { ok: true };
-    },
-    contact: () => ({ ...contact }),
-    requestContact(kind, value) {
-      let pending;
-      if (kind === 'mobile' && normalizePhilippineMobile(value))
-        pending = 'verification';
-      if (kind === 'email' && z.email().safeParse(value).success)
-        pending = 'verification';
-      if (!pending) return { error: 'invalidContact' };
-      contact[kind] = pending;
-      return { ok: true };
-    },
-  };
+    }
+    return {
+      profile: getProfile,
+      eligibleChildren,
+      childRequests,
+      slots,
+      canChange,
+      appointments: getAppointments,
+      getAppointment: (id) => {
+        const row = findAppointment(id);
+        return row ? structuredClone(row) : undefined;
+      },
+      getRecord: (id) => {
+        const row = findRecord(id);
+        return row ? { ...row } : undefined;
+      },
+      summaries: () =>
+        records
+          .filter(({ id }) => findRecord(id))
+          .map(({ id, date, encounter }) => ({ id, date, encounter })),
+      notifications,
+      forChild(id) {
+        if (id !== primary && authorized(id)) return view(id);
+      },
+      dashboard() {
+        const all = getAppointments();
+        const upcoming = all
+          .filter(
+            (row) =>
+              row.status === 'inProgress' ||
+              (row.status === 'approved' &&
+                instant(row.confirmed) > clock().getTime()),
+          )
+          .sort(
+            (a, b) =>
+              Number(b.status === 'inProgress') -
+                Number(a.status === 'inProgress') ||
+              instant(a.confirmed) - instant(b.confirmed),
+          );
+        return {
+          upcoming: upcoming[0],
+          pending: all.filter(({ status }) => status === 'pending'),
+          attention: all.find((row) => row.proposal?.response === 'awaiting'),
+        };
+      },
+      book(input, token) {
+        if (typeof token !== 'object' || token === null)
+          return { error: 'invalidBooking' };
+        const parsed = fields.safeParse(input);
+        if (
+          !parsed.success ||
+          input.patientId !== active ||
+          !authorized(input.patientId)
+        )
+          return { error: 'invalidBooking' };
+        if (submitted.has(token)) {
+          const previous = submitted.get(token);
+          return previous.patientId === input.patientId
+            ? { id: previous.id, patientId: previous.patientId }
+            : { error: 'invalidBooking' };
+        }
+        if (
+          (input.doctor &&
+            !preferredDoctors(input.type).includes(input.doctor)) ||
+          !slots(input.date).some(({ id }) => id === input.time)
+        )
+          return { error: 'slotUnavailable' };
+        const row = {
+          id: `APT-DEMO-${String(rows.length + 1).padStart(3, '0')}`,
+          patientId: input.patientId,
+          type: input.type,
+          status: 'pending',
+          requested: dateTime(input.date, input.time),
+          preferred: input.doctor,
+          assigned: '',
+          confirmed: null,
+          reminder: 'unavailable',
+          events: [],
+        };
+        event(row, 'submitted');
+        rows.push(row);
+        submitted.set(token, row);
+        notify(row, 'update');
+        return { id: row.id, patientId: row.patientId };
+      },
+      change,
+      respond(id, response, acknowledged) {
+        const row = findAppointment(id);
+        if (
+          !canChange(id) ||
+          row.proposal?.response !== 'awaiting' ||
+          instant(row.proposal) <= clock().getTime() ||
+          acknowledged !== true ||
+          !['accepted', 'declinedProposal'].includes(response)
+        )
+          return { error: 'changeUnavailable' };
+        row.proposal.response = response;
+        event(row, response);
+        notify(row, 'update');
+        return { id };
+      },
+      requestDependent(input) {
+        const parsed = dependentSchema.safeParse(input);
+        if (!parsed.success || !isMinor(input.birth))
+          return { error: 'invalidDependent' };
+        profiles.push({
+          id: `PAT-DEMO-${String(profiles.length + 1).padStart(3, '0')}`,
+          name: `${parsed.data.first} ${parsed.data.last}`,
+          relation: parsed.data.relation,
+          accountId: account.id,
+          status: 'verification',
+        });
+        return { ok: true };
+      },
+      markRead(id) {
+        if (notifications().some((item) => item.id === id))
+          notices.find((item) => item.id === id).read = true;
+      },
+      markAll() {
+        notifications().forEach(({ id }) => {
+          notices.find((item) => item.id === id).read = true;
+        });
+      },
+      reminders: () => ({ enabled: optionalReminders, mobile: account.mobile }),
+      setReminders(value) {
+        if (typeof value === 'boolean') optionalReminders = value;
+      },
+      corrections: () => corrections.has(active),
+      requestCorrection() {
+        corrections.add(active);
+        return { ok: true };
+      },
+      contact: () => ({ ...contact }),
+      requestContact(kind, value) {
+        let pending;
+        if (kind === 'mobile' && normalizePhilippineMobile(value))
+          pending = 'verification';
+        if (kind === 'email' && z.email().safeParse(value).success)
+          pending = 'verification';
+        if (!pending) return { error: 'invalidContact' };
+        contact[kind] = pending;
+        return { ok: true };
+      },
+    };
+  }
+  return view(primary);
 }

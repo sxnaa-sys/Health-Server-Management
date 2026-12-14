@@ -1,43 +1,48 @@
 # Manito Health
 
-Manito Health Services Management System with Patient Records, Appointment Scheduling and SMS Reminder is a capstone for the Rural Health Unit of Manito, Albay, Philippines. Phase 1 establishes the development foundation and a bilingual welcome screen with live service checks.
+Manito Health Services Management System is a capstone for the Rural Health Unit of Manito, Albay, Philippines. The implemented application includes role-based authentication, Patient records, Doctor and healthcare service management, appointment scheduling, Child Appointments for authorized Guardians, simulated SMS reminders, audit history, and Administrator analytics. The interface supports English and Filipino.
 
-## Local setup
+The Atlas defense cutover is complete for the local synthetic demonstration. The approved Atlas defense database serves the application. A separate disposable loopback MongoDB replica set serves integration and browser tests.
 
-Use Node.js 22.12+ within Node 22 or Node 24, npm 10+, and Git. Visual Studio Code is the intended editor. MongoDB Compass is optional for administration. The public landing page and automated tests work without an Atlas account or local MongoDB. The development welcome at `/dev` shows live API and database readiness.
+## Start from a fresh clone
+
+Use Node.js 22.12+ within Node 22 or Node 24, npm 10+, and Git.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the public page at `http://127.0.0.1:5173/`. Development previews start at `http://127.0.0.1:5173/dev`. The backend listens on `http://127.0.0.1:5000/` by default. The browser calls relative `/api` URLs through the Vite proxy. Port 5173 must be available. If changing the backend port, set `PORT` in `server/.env` or in the shell shared by the two processes. Restart both processes after changing configuration.
+The public landing page opens at `http://127.0.0.1:5173/`. Express listens at `http://127.0.0.1:5000/` by default, and Vite proxies relative `/api` requests. The landing page, development previews, and workspace tests can run without database credentials. The readiness endpoint reports the database unavailable until a reachable database is explicitly configured.
 
-Copy `server/.env.example` to `server/.env` when overriding defaults. Keep server credentials in that file or inject them through the process environment. Exported variables take precedence. `CLIENT_URL` records the intended frontend origin. Phase 1 uses same-origin requests in development and production and emits no cross-origin permission headers. No public Vite configuration is required.
+`server/.env.example` and `server/defense.env.example` are safe templates. Keep private settings in ignored local files or inject them through your environment. Environment variables set in the shell take precedence over the selected file.
 
-## MongoDB Atlas
+## Run the Atlas defense profile
 
-1. Create or select a development Atlas deployment and create a dedicated database user with the minimum access needed for `manito_health`. The Atlas account and database user are separate identities.
-2. Allowlist the public egress IP of the server. Add the workstation's public egress IP separately if connecting via Compass. Keep network access narrow.
-3. In Atlas, select **Connect → Drivers** and copy the Node.js URI. Substitute the database username and URL-encoded password locally. Set `MONGODB_URI` in `server/.env` and keep `MONGODB_DB_NAME=manito_health`. Leave TLS verification enabled.
-   The Manito Health development cluster URI template is:
+1. Copy `server/defense.env.example` to the ignored, owner-readable `server/.env.defense` in a new checkout. Keep the configured database as `manito_health_defense`.
+2. Obtain the approved database-scoped Atlas URI privately. Populate `MONGODB_URI` and generate independent 32-byte base64url values for the blank session, OTP, and staff keys. Keep TLS certificate validation enabled. [Atlas connection guide](https://www.mongodb.com/docs/atlas/connect-to-database-deployment/)
+3. Run `npm run dev:defense`. Open `http://127.0.0.1:5174/` and check `http://127.0.0.1:5174/api/ready`. The backend defaults to loopback port `5001`.
 
-   ```text
-   mongodb+srv://<db_username>:<db_password>@manitohealth.roslmia.mongodb.net/
-   ```
+The defense profile pins the approved Atlas target and checks the application role and all 95 required index definitions before startup. It uses simulated OTP and SMS. Index administration uses a separate private operator credential. See the [Atlas defense runbook](docs/ATLAS_DEFENSE.md) for index inspection, first Administrator provisioning, acceptance evidence, and recovery. This profile is for a local synthetic demonstration. Public deployment requires separate approval.
 
-   Mongoose uses this URI with the configured database name. Encode reserved characters in the username and password before substituting them.
+## Isolated database tests
 
-4. Restart the backend. Check `GET /api/health` and `GET /api/ready`. Readiness returns HTTP 200 only when a database ping succeeds. Without credentials it returns HTTP 503 by design.
-5. For manual inspection, use **Connect → Compass** with a separately authorized account. MongoDB may omit the database from the Compass listing until a later, authorized phase creates a collection. A successful ping verifies connectivity, while future write privileges require separate verification.
+`npm test` runs the workspace tests. For database integration and browser tests, start a separate single-node loopback replica set named `manitoTest` and set `MANITO_TEST_MONGO_PORT` to that disposable instance's port. Use a shell outside the defense profile.
 
-See the [Atlas connection guide](https://www.mongodb.com/docs/atlas/connect-to-database-deployment/) and [Compass connection troubleshooting](https://www.mongodb.com/docs/compass/troubleshooting/connection-errors/).
+```sh
+MANITO_TEST_MONGO_PORT=27563 npm run test:integration
+npm run build
+MANITO_TEST_MONGO_PORT=27563 npm run test:records:browser
+```
+
+Use the port of your own disposable replica set in these commands. Keep private environment files, database backups and exports, authentication material, and fixture credentials outside Git.
 
 ## Commands
 
 | Command                | Purpose                                                                           |
 | ---------------------- | --------------------------------------------------------------------------------- |
 | `npm run dev`          | Start the Vite and Express watchers together.                                     |
+| `npm run dev:defense`  | Start the local Atlas-backed synthetic defense profile.                           |
 | `npm run dev:client`   | Start Vite alone.                                                                 |
 | `npm run dev:server`   | Start Express with Node watch mode.                                               |
 | `npm run build`        | Generate the frontend bundle in `client/dist`.                                    |
@@ -49,10 +54,12 @@ See the [Atlas connection guide](https://www.mongodb.com/docs/atlas/connect-to-d
 
 With both development servers running, run `node scripts/check-local.mjs` to verify direct and proxied health and readiness. Set `MANITO_CHECK_API_ORIGIN` or `MANITO_CHECK_WEB_ORIGIN` if using a different origin.
 
-For production-mode evaluation, build the frontend first and inject `NODE_ENV=production` and a valid reachable MongoDB configuration. Express binds all interfaces in that mode. Follow the deployment prerequisites in [Security](docs/SECURITY.md) before exposing a deployment.
+Review the deployment prerequisites in [Security](docs/SECURITY.md) before any separately authorized deployment.
 
 ## Documentation
 
+- [Atlas defense setup and verification](docs/ATLAS_DEFENSE.md)
+- [Child Appointments](docs/CHILD_APPOINTMENTS_REFINEMENT.md)
 - [Product scope](docs/PRODUCT_SPEC.md)
 - [Architecture and SMS design](docs/ARCHITECTURE.md)
 - [Proposed database design](docs/DATABASE_DESIGN.md)

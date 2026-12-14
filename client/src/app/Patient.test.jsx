@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe('Patient preview service', () => {
-  it('scopes appointments, clinical release and notification operations to the active authorized account profile', () => {
+  it('scopes appointments, clinical release and notification operations to the appointment recipient without changing the account profile', () => {
     const ws = fixture();
     expect(ws.getAppointment('APT-DEMO-007')).toBeUndefined();
     expect(ws.getRecord('REC-DEMO-002')).toBeUndefined();
@@ -45,20 +45,21 @@ describe('Patient preview service', () => {
       'content',
       'sampleSummary',
     );
-    expect(ws.switchProfile('PAT-DEMO-003')).toBe(false);
-    expect(ws.switchProfile('PAT-DEMO-004')).toBe(false);
+    expect(ws.forChild('PAT-DEMO-003')).toBeUndefined();
+    expect(ws.forChild('PAT-DEMO-004')).toBeUndefined();
     expect(ws.notifications()).toHaveLength(3);
     ws.markRead('NOTICE-DEMO-4');
-    expect(ws.switchProfile('PAT-DEMO-002')).toBe(true);
-    expect(ws.appointments().map(({ id }) => id)).toEqual(['APT-DEMO-006']);
-    expect(ws.getRecord('REC-DEMO-001')).toBeUndefined();
-    expect(ws.getRecord('REC-DEMO-003')).toBeUndefined();
-    expect(ws.getAppointment('APT-DEMO-001')).toBeUndefined();
-    expect(ws.notifications()).toMatchObject([
+    const child = ws.forChild('PAT-DEMO-002');
+    expect(child.appointments().map(({ id }) => id)).toEqual(['APT-DEMO-006']);
+    expect(child.getRecord('REC-DEMO-001')).toBeUndefined();
+    expect(child.getRecord('REC-DEMO-003')).toBeUndefined();
+    expect(child.getAppointment('APT-DEMO-001')).toBeUndefined();
+    expect(child.notifications()).toMatchObject([
       { appointmentId: 'APT-DEMO-006', read: false },
     ]);
-    ws.markAll();
-    expect(ws.notifications()[0].read).toBe(true);
+    child.markAll();
+    expect(child.notifications()[0].read).toBe(true);
+    expect(ws.profile().id).toBe('PAT-DEMO-001');
   });
 
   it('validates eligibility, Manila time and idempotency before creating a pending request', () => {
@@ -157,8 +158,8 @@ describe('Patient preview service', () => {
         acknowledge: true,
       }),
     ).toEqual({ ok: true });
-    expect(ws.families().at(-1)).toMatchObject({ status: 'verification' });
-    expect(ws.eligible()).toHaveLength(2);
+    expect(ws.childRequests().at(-1)).toMatchObject({ status: 'verification' });
+    expect(ws.eligibleChildren()).toHaveLength(1);
     expect(ws.requestContact('email', 'invalid')).toHaveProperty('error');
     expect(ws.requestContact('email', 'demo@example.invalid')).toEqual({
       ok: true,
@@ -166,8 +167,7 @@ describe('Patient preview service', () => {
     expect(ws.contact()).toEqual({ email: 'verification' });
     expect(ws.requestContact('mobile', '123')).toHaveProperty('error');
     ws.setReminders(false);
-    ws.switchProfile('PAT-DEMO-002');
-    expect(ws.reminders()).toEqual({
+    expect(ws.forChild('PAT-DEMO-002').reminders()).toEqual({
       enabled: false,
       mobile: '+63 ••• ••• ••••',
     });
@@ -229,42 +229,45 @@ describe('Patient preview pages', () => {
     expect(JSON.stringify(localStorage)).not.toContain('APT-DEMO-010');
   });
 
-  it('clears booking details only after confirming an active profile switch', async () => {
-    const confirm = vi
-      .spyOn(window, 'confirm')
-      .mockReturnValueOnce(false)
-      .mockReturnValueOnce(true);
-    show(`${root}/appointments/new`);
-    await heading('Book an appointment');
-    await click('Continue');
-    await userEvent.click(screen.getByRole('radio', { name: 'Sample visit' }));
-    const picker = screen.getByLabelText('Active patient profile');
+  it('keeps the child selector inside Child Appointments and clears it on return', async () => {
+    show(`${root}/child-appointments`);
+    await heading('Child Appointments');
+    const picker = screen.getByLabelText('Choose a child');
     fireEvent.change(picker, { target: { value: 'PAT-DEMO-002' } });
-    expect(screen.getByRole('radio', { name: 'Sample visit' })).toBeChecked();
-    fireEvent.change(picker, { target: { value: 'PAT-DEMO-002' } });
-    expect(await heading('Welcome, Demo Dependent 001')).toBeVisible();
-    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('link', { name: /APT-DEMO-006/ })).toBeVisible();
+    const tabs = within(
+      screen.getByRole('navigation', { name: 'Patient tabs' }),
+    );
+    await userEvent.click(tabs.getByRole('link', { name: 'Home' }));
+    await heading('Welcome, Demo Patient 001');
+    expect(screen.queryByLabelText('Choose a child')).toBeNull();
+    await userEvent.click(tabs.getByRole('link', { name: 'Child visits' }));
+    expect(screen.getByLabelText('Choose a child')).toHaveValue('');
+    expect(screen.queryByRole('link', { name: /APT-DEMO-006/ })).toBeNull();
   });
 
-  it('scopes notification lists and record links when switching profiles', async () => {
+  it('keeps personal and child notifications reachable without a global selector', async () => {
     show(`${root}/notifications`);
     await heading('Notifications');
     expect(
       screen.getAllByRole('button', { name: 'Mark as read' }),
-    ).toHaveLength(3);
-    fireEvent.change(screen.getByLabelText('Active patient profile'), {
-      target: { value: 'PAT-DEMO-002' },
+    ).toHaveLength(4);
+    expect(screen.queryByLabelText('Active patient profile')).toBeNull();
+    const allButtons = screen.getAllByRole('button', {
+      name: 'Mark all as read',
     });
-    expect(
-      screen.getAllByRole('button', { name: 'Mark as read' }),
-    ).toHaveLength(1);
-    await click('Mark all as read');
-    expect(
-      screen.getByRole('button', { name: 'Mark all as read' }),
-    ).toBeDisabled();
+    await userEvent.click(allButtons[0]);
+    expect(allButtons[0]).toBeDisabled();
+    expect(allButtons[1]).toBeEnabled();
+    await userEvent.click(
+      screen.getAllByRole('link', { name: 'View appointment' }).at(-1),
+    );
+    expect(await heading('Appointment details')).toBeVisible();
+    expect(screen.getByLabelText('Choose a child')).toHaveValue('PAT-DEMO-002');
   });
 
   it.each([
+    'family',
     'appointments/APT-DEMO-007',
     'records/REC-DEMO-002',
     'records/REC-DEMO-003',

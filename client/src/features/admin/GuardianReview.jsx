@@ -159,7 +159,8 @@ export function GuardianReview({ passwordOnly }) {
                 >
                   <div>
                     <strong>
-                      {row.guardianName} · {row.dependentName}
+                      {row.guardianName} ·{' '}
+                      {row.dependentName ?? copy('identityReview')}
                     </strong>
                     <p>
                       {copy('relation.' + row.relationshipType)} ·{' '}
@@ -208,7 +209,7 @@ export function GuardianReview({ passwordOnly }) {
             </div>
             <div>
               <dt>{copy('dependent')}</dt>
-              <dd>{details.dependentName}</dd>
+              <dd>{details.dependentName ?? copy('identityReview')}</dd>
               {details.dependentBirthDate && (
                 <dd className="text-small text-muted">
                   {copy('dateOfBirth')} ·{' '}
@@ -251,20 +252,25 @@ export function GuardianReview({ passwordOnly }) {
               </div>
             )}
           </dl>
+          {details.identityReviewRequired && (
+            <p className="patient-note">{copy('identityReviewHelp')}</p>
+          )}
           {details.reviewRequired && (
             <p className="patient-note">{copy('adultReview')}</p>
           )}
           <div className="mh-inline mt-3">
-            {details.status === 'PENDING_REVIEW' && !details.reviewRequired && (
-              <Button
-                onClick={() => {
-                  setError('');
-                  setAction('approve');
-                }}
-              >
-                {copy('approve')}
-              </Button>
-            )}
+            {details.status === 'PENDING_REVIEW' &&
+              !details.reviewRequired &&
+              !details.identityReviewRequired && (
+                <Button
+                  onClick={() => {
+                    setError('');
+                    setAction('approve');
+                  }}
+                >
+                  {copy('approve')}
+                </Button>
+              )}
             {details.status === 'PENDING_REVIEW' && (
               <Button
                 onClick={() => {

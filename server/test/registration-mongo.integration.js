@@ -1,3 +1,4 @@
+import { restoreLegacyGuardianDraft } from './legacy-guardian-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
@@ -198,8 +199,14 @@ try {
     relationship: 'legal',
     authority: true,
   };
-  const gd = (await post(guardian, gcsrf, '/register', g).expect(201)).body
-    .data;
+  const retired = await post(guardian, gcsrf, '/register', g).expect(400);
+  assert.equal(retired.body.error.code, 'ADULT_ACCOUNT_REQUIRED');
+  assert.equal((await bootstrap(guardian)).body.data.status, 'EMPTY');
+  const gd = await restoreLegacyGuardianDraft(
+    guardian,
+    (agent, path, values) => post(agent, gcsrf, path, values),
+    g,
+  );
   const gcode = (
     await post(guardian, gcsrf, '/registration/simulation', {
       challengeId: gd.challengeId,
@@ -283,6 +290,36 @@ try {
     code: replacementCode,
   }).expect(409);
   assert.equal(expired.body.error.code, 'VERIFICATION_EXPIRED');
+  const expiredGuardian = request.agent(app);
+  const expiredCsrf = (await bootstrap(expiredGuardian)).body.data.csrfToken;
+  const expiredInput = {
+    ...g,
+    submissionId: randomUUID(),
+    mobileNumber: '09170000329',
+  };
+  const older = await restoreLegacyGuardianDraft(
+    expiredGuardian,
+    (agent, path, values) => post(agent, expiredCsrf, path, values),
+    expiredInput,
+  );
+  const oldCode = (
+    await post(expiredGuardian, expiredCsrf, '/registration/simulation', {
+      challengeId: older.challengeId,
+    })
+  ).body.data.code;
+  await mongoose.connection.db
+    .collection('pending_registrations')
+    .updateOne(
+      { submissionId: expiredInput.submissionId },
+      { $set: { expiresAt: new Date(Date.now() - 1000) } },
+    );
+  const expiredLegacy = await post(
+    expiredGuardian,
+    expiredCsrf,
+    '/verification/check',
+    { challengeId: older.challengeId, code: oldCode },
+  ).expect(409);
+  assert.equal(expiredLegacy.body.error.code, 'REGISTRATION_EXPIRED');
   assert.equal(await User.countDocuments(), 2);
   console.log(
     'Registration integration passed: adult, guardian, cookie and CSRF isolation, duplicate submission, single activation, resend cooldown, restart, and secure storage.',

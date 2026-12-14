@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { isDatabaseReady } from './config/database.js';
 import { logger as defaultLogger } from './config/logger.js';
 import { handleErrors, sendError } from './middleware/errors.js';
+import { inspectExportBody } from './reporting/export-request.js';
 import { healthRoutes } from './routes/health.js';
 import { authCors, authRequestId, requireCsrf } from './auth/http.js';
 
@@ -14,6 +15,7 @@ const clientDist = fileURLToPath(
 
 export function createApp({
   production = false,
+  serveClient = production,
   isReady = isDatabaseReady,
   logger = defaultLogger,
   auth,
@@ -39,6 +41,17 @@ export function createApp({
     next();
   });
   app.use('/api/auth', authRequestId);
+  if (production && auth)
+    app.use('/api/auth', (req, res, next) =>
+      req.secure
+        ? next()
+        : sendError(
+            res,
+            403,
+            'SECURE_TRANSPORT_REQUIRED',
+            'Use a secure connection.',
+          ),
+    );
   app.use(
     '/api',
     rateLimit({
@@ -62,7 +75,7 @@ export function createApp({
       auth.sessions,
       requireCsrf(auth.origin),
     );
-  app.use('/api', express.json({ limit: '16kb' }));
+  app.use('/api', express.json({ limit: '16kb', verify: inspectExportBody }));
   if (auth?.recovery) app.use('/api/auth', auth.recovery);
   if (auth?.login) app.use('/api/auth', auth.login);
   if (auth?.registration) app.use('/api/auth', auth.registration);
@@ -70,7 +83,7 @@ export function createApp({
   app.use('/api', (_req, res) =>
     sendError(res, 404, 'NOT_FOUND', 'The API route was not found.'),
   );
-  if (production) {
+  if (serveClient) {
     app.use(express.static(clientDist));
     app.get('/{*page}', (req, res, next) => {
       if (req.path.startsWith('/assets/') || !req.accepts('html'))

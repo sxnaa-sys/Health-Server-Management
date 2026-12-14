@@ -1,3 +1,6 @@
+import { defenseEnabled, verifyDefenseDatabase } from './config/defense.js';
+import { inspectDefenseIndexes } from './config/defense-indexes.js';
+import { notificationScheduler } from './notifications/scheduler.js';
 import { createRecoveryRoutes } from './auth/recovery/routes.js';
 import { createLoginRoutes } from './auth/login.js';
 import { configureRegistration } from './auth/registration/runtime.js';
@@ -25,16 +28,46 @@ function listen(app, port, host) {
 
 async function start() {
   const env = loadEnv();
+  const defense = defenseEnabled(env);
   const production = env.NODE_ENV === 'production';
+  if (
+    env.REGISTRATION_ENABLED === 'true' &&
+    env.OTP_PROVIDER === 'simulation' &&
+    !defense &&
+    !/^mongodb:\/\/127\.0\.0\.1:\d+\//.test(env.MONGODB_URI)
+  )
+    throw new Error(
+      'Simulated registration requires an approved database target',
+    );
   monitorDatabase(logger);
   try {
     await connectDatabase(env);
   } catch {
-    if (production) throw new Error('Required database connection failed');
+    if (production || defense)
+      throw new Error('Required database connection failed');
     logger.warn(
       'Initial database connection failed. Restart after correcting configuration',
     );
   }
+
+  async function defenseReady() {
+    if (mongoose.connection.readyState !== 1) return false;
+    try {
+      return (
+        (await verifyDefenseDatabase(env, mongoose.connection.db)) &&
+        (await inspectDefenseIndexes(mongoose.connection.db)).every(
+          ({ status }) => status === 'compatible',
+        )
+      );
+    } catch {
+      return false;
+    }
+  }
+  if (defense && !(await defenseReady()))
+    throw new Error(
+      'Atlas defense connection, credential, or index verification failed',
+    );
+  const scheduler = defense ? notificationScheduler(env) : null;
 
   const auth =
     env.SESSION_SECRET && mongoose.connection.readyState === 1
@@ -58,10 +91,21 @@ async function start() {
       auth.recovery = createRecoveryRoutes({ env });
   }
   const server = await listen(
-    createApp({ production, auth, trustProxy: env.TRUSTED_PROXY_ADDRESS }),
+    createApp({
+      production,
+      auth,
+      trustProxy: env.TRUSTED_PROXY_ADDRESS,
+      ...(defense && { isReady: defenseReady }),
+    }),
     env.PORT,
     production ? '0.0.0.0' : '127.0.0.1',
   );
+  try {
+    await scheduler?.start();
+  } catch {
+    server.close();
+    throw new Error('Atlas defense notification scheduler could not start');
+  }
   logger.info({ port: env.PORT }, 'HTTP server listening');
 
   let stopping = false;
@@ -76,6 +120,7 @@ async function start() {
     deadline.unref();
     server.close(async (error) => {
       try {
+        await scheduler?.stop();
         await disconnectDatabase();
         if (error) process.exitCode = 1;
       } catch {
@@ -98,7 +143,7 @@ async function start() {
 start().catch(async (error) => {
   // Only allowlisted environment field names are included in configuration errors.
   const message =
-    /^(Invalid environment settings: [A-Z_, ]+|Required database connection failed)$/.test(
+    /^(Invalid environment settings: [A-Z_, ]+|Required database connection failed|Atlas defense connection, credential, or index verification failed|Atlas defense notification scheduler could not start|Simulated registration requires an approved database target)$/.test(
       error.message,
     )
       ? error.message

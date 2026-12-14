@@ -574,7 +574,7 @@ function initialForm(row) {
     ),
   };
 }
-function payload(form, refs, historical) {
+function payload(form, refs, historical, linked) {
   const inputs = Object.fromEntries(
     [...fields, 'followUpDate']
       .filter((key) => form[key]?.trim())
@@ -582,7 +582,7 @@ function payload(form, refs, historical) {
   );
   return {
     ...inputs,
-    encounteredAt: toInstant(form.encounteredAt),
+    ...(!linked && { encounteredAt: toInstant(form.encounteredAt) }),
     vitalRefs: refs.map(({ id, version }) => ({ recordId: id, version })),
     ...(historical && {
       paper: Object.fromEntries(
@@ -784,6 +784,7 @@ function Editor({ row, onLoss, amend = false }) {
   const { copy, date } = useCopy();
   const navigate = useNavigate();
   const historical = row.clinical.encounterSource === 'HISTORICAL_PAPER';
+  const linked = row.clinical.encounterSource === 'APPOINTMENT';
   const [form, setForm] = useState(() => initialForm(row));
   const [references, setReferences] = useState(row.vitals);
   const [version, setVersion] = useState(amend ? row.revision : row.version);
@@ -795,7 +796,7 @@ function Editor({ row, onLoss, amend = false }) {
   const [review, setReview] = useState(false);
   const [latest, setLatest] = useState();
   useUnsaved(dirty);
-  const values = () => payload(form, references, historical);
+  const values = () => payload(form, references, historical, linked);
   async function save(next) {
     if (busy) return;
     setBusy(true);
@@ -851,6 +852,7 @@ function Editor({ row, onLoss, amend = false }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field
             name="encounteredAt"
+            disabled={linked}
             type="datetime-local"
             {...value('encounteredAt')}
           />
@@ -1282,7 +1284,7 @@ function ReleaseSummary({ row, draft, onLoss, reload }) {
 function WithdrawSummary({ row, release, onLoss, reload }) {
   const { copy } = useCopy();
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState('CLINICAL_CORRECTION');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState();
   async function withdraw(event) {
@@ -1317,9 +1319,8 @@ function WithdrawSummary({ row, release, onLoss, reload }) {
       <form className="mh-stack" onSubmit={withdraw}>
         <Field
           name="reason"
-          type="textarea"
+          options={['CLINICAL_CORRECTION', 'ENTERED_IN_ERROR', 'OTHER']}
           required
-          maxLength={500}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
         />
@@ -1387,30 +1388,32 @@ function Details({ row, onLoss, reload }) {
             <Link className="underline" to={rowUrl(row) + '/edit'}>
               {copy('resume')}
             </Link>
-            <Dialog
-              title={copy('abandon')}
-              description={copy('abandonHelp')}
-              open={abandon}
-              onOpenChange={(open) => {
-                if (!busy) setAbandon(open);
-              }}
-              trigger={<Button variant="secondary">{copy('abandon')}</Button>}
-            >
-              <form className="mh-stack" onSubmit={abandonDraft}>
-                <Field
-                  name="reason"
-                  type="textarea"
-                  required
-                  maxLength={500}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-                {error && <p role="alert">{copy(failKey(error))}</p>}
-                <Button type="submit" disabled={busy}>
-                  {copy('confirmAbandon')}
-                </Button>
-              </form>
-            </Dialog>
+            {row.clinical.encounterSource !== 'APPOINTMENT' && (
+              <Dialog
+                title={copy('abandon')}
+                description={copy('abandonHelp')}
+                open={abandon}
+                onOpenChange={(open) => {
+                  if (!busy) setAbandon(open);
+                }}
+                trigger={<Button variant="secondary">{copy('abandon')}</Button>}
+              >
+                <form className="mh-stack" onSubmit={abandonDraft}>
+                  <Field
+                    name="reason"
+                    type="textarea"
+                    required
+                    maxLength={500}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                  />
+                  {error && <p role="alert">{copy(failKey(error))}</p>}
+                  <Button type="submit" disabled={busy}>
+                    {copy('confirmAbandon')}
+                  </Button>
+                </form>
+              </Dialog>
+            )}
           </>
         )}
         {row.status === 'FINALIZED' && (
@@ -1442,6 +1445,14 @@ function ConsultationPage({ id, mode }) {
       <Link className="underline" to={base}>
         {copy('back')}
       </Link>
+      {!lost && state.data?.appointment && (
+        <Link
+          className="underline"
+          to={'/doctor/appointments/' + state.data.appointment}
+        >
+          {copy('backToAppointment')}
+        </Link>
+      )}
       {lost ? (
         <p role="alert">{copy(failKey(lost))}</p>
       ) : (
