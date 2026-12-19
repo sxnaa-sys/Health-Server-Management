@@ -95,6 +95,7 @@ function Result({ state, children }) {
 }
 export function Pager({ data, go }) {
   const { c } = useCopy();
+  if (data.page <= 1 && !data.hasNext) return null;
   return (
     <nav className="mh-inline mt-3" aria-label={c('pages')}>
       <Button disabled={data.page <= 1} onClick={() => go(data.page - 1)}>
@@ -174,7 +175,7 @@ function ReferenceFilter({ kind, value }) {
         {label ? ' · ' + label : choice ? ' · ' + c('selected') : ''}
       </summary>
       <input type="hidden" name={kind} value={choice?._id ?? ''} />
-      <div className="mh-inline">
+      <div className="mh-field-toolbar my-3">
         <Input
           label={c('search')}
           value={draft}
@@ -223,10 +224,7 @@ function ReferenceFilter({ kind, value }) {
 export function DateNavigation({ date: value, step, change }) {
   const { c } = useCopy();
   return (
-    <nav aria-label={c('dateNav')} className="mh-inline">
-      <Button onClick={() => change(shiftDate(value, -step))}>
-        {c('previous')}
-      </Button>
+    <nav aria-label={c('dateNav')} className="mh-date-toolbar">
       <Input
         label={c('localDate')}
         type="date"
@@ -238,12 +236,17 @@ export function DateNavigation({ date: value, step, change }) {
           if (selected && event.target.validity.valid) change(selected);
         }}
       />
-      <Button onClick={() => change(shiftDate(value, step))}>
-        {c('next')}
-      </Button>
-      <Button onClick={() => change(operationalCalendarDate())}>
-        {c('today')}
-      </Button>
+      <div className="mh-date-actions">
+        <Button onClick={() => change(shiftDate(value, -step))}>
+          {c('previous')}
+        </Button>
+        <Button onClick={() => change(operationalCalendarDate())}>
+          {c('today')}
+        </Button>
+        <Button onClick={() => change(shiftDate(value, step))}>
+          {c('next')}
+        </Button>
+      </div>
     </nav>
   );
 }

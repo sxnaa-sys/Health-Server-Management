@@ -1,3 +1,5 @@
+import { ShieldCheck } from 'lucide-react';
+import { SecuritySection } from './SecuritySection.jsx';
 import { useSession } from './SessionProvider.jsx';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -413,10 +415,13 @@ export function StaffSecurity() {
     }
   }
   return (
-    <section className="space-y-3">
-      <h2>{t('staffAuth.security')}</h2>
+    <SecuritySection
+      icon={ShieldCheck}
+      title={t('staffAuth.security')}
+      description={t('staffAuth.securityHelp')}
+    >
       {!open && !codes && !setup && (
-        <div className="flex flex-wrap gap-2">
+        <div className="security-actions">
           <Button onClick={() => setOpen('codes')}>
             {t('staffAuth.replaceCodes')}
           </Button>
@@ -426,7 +431,7 @@ export function StaffSecurity() {
         </div>
       )}
       {setup && (
-        <form className="grid max-w-md gap-3" onSubmit={confirm}>
+        <form className="mh-stack" onSubmit={confirm}>
           <p>{t('staffAuth.scan')}</p>
           <img
             src={setup.qrImage}
@@ -435,7 +440,7 @@ export function StaffSecurity() {
             alt={t('staffAuth.qr')}
           />
           <p className="break-all font-mono">{setup.secret}</p>
-          <label className="grid gap-1">
+          <label className="mh-field">
             {t('staffAuth.code')}
             <input
               name="code"
@@ -460,21 +465,21 @@ export function StaffSecurity() {
         </form>
       )}
       {open && (
-        <form className="grid max-w-md gap-3" onSubmit={submit}>
-          <label className="grid gap-1">
+        <form className="mh-stack" onSubmit={submit}>
+          <label className="mh-field">
             {t('staffAuth.password')}
             <input
-              className="rounded-md border p-2"
+              className="mh-control"
               name="password"
               autoComplete="current-password"
               type="password"
               required
             />
           </label>
-          <label className="grid gap-1">
+          <label className="mh-field">
             {t('staffAuth.code')}
             <input
-              className="rounded-md border p-2"
+              className="mh-control"
               name="code"
               autoComplete="one-time-code"
               inputMode="numeric"
@@ -482,7 +487,7 @@ export function StaffSecurity() {
               required
             />
           </label>
-          <label className="flex gap-2">
+          <label className="mh-choice">
             <input type="checkbox" required />
             {t(
               open === 'authenticator'
@@ -541,6 +546,6 @@ export function StaffSecurity() {
         </>
       )}
       {error && <p role="alert">{t('staffAuth.error')}</p>}
-    </section>
+    </SecuritySection>
   );
 }

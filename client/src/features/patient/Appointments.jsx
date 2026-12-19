@@ -184,7 +184,7 @@ export function Appointments({
       <Heading description={p('appointmentsHelp')}>
         {p('nav.appointments')}
       </Heading>
-      <div className="mh-inline">
+      <div className="mh-inline items-end max-lm:grid max-lm:grid-cols-1">
         <PatientLink primary to={appointmentSection + '/new'}>
           {p('book')}
         </PatientLink>

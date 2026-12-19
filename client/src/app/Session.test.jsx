@@ -292,7 +292,10 @@ it('resets through a restricted verified context and returns to sign-in', async 
     screen.getByRole('button', { name: 'Verify', exact: true }),
   );
   await heading('Reset password');
-  await userEvent.type(screen.getByLabelText(/^New password/), 'Recover8');
+  await userEvent.type(
+    await screen.findByLabelText(/^New password/),
+    'Recover8',
+  );
   await userEvent.type(screen.getByLabelText(/^Confirm password/), 'Recover8');
   await userEvent.click(screen.getByRole('button', { name: 'Reset password' }));
   await heading('Sign in');

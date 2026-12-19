@@ -4,6 +4,8 @@ Manito Health Services Management System is a capstone for the Rural Health Unit
 
 The application uses the ManitoHealth Atlas cluster and the `manito_health` database with the `manito_health_app` user. Local MongoDB is reserved for isolated automated tests. OTP and notification SMS are simulated; public deployment is deferred.
 
+See the [role manuals and capstone demonstration](docs/USER_GUIDE.md) and [final development report](docs/FINAL_DEVELOPMENT.md). For local verification without application writes, follow the report's isolated test instructions. Normal application startup may run scheduled database jobs.
+
 ## Start from a fresh clone
 
 Use Node.js 22.12+ within Node 22 or Node 24, npm 10+, and Git.
@@ -12,7 +14,7 @@ Use Node.js 22.12+ within Node 22 or Node 24, npm 10+, and Git.
 npm ci
 ```
 
-Copy `server/.env.example` to the ignored `server/.env`. Configure the Atlas URI and independent session, OTP, and staff security keys, then start the app:
+Only on a new authorized installation without an existing environment, copy `server/.env.example` to the ignored `server/.env`. Configure the Atlas URI and independent session, OTP, and staff security keys, then start the app:
 
 ```sh
 npm run dev
@@ -62,7 +64,7 @@ Review the deployment prerequisites in [Security](docs/SECURITY.md) before any s
 - [Child Appointments](docs/CHILD_APPOINTMENTS_REFINEMENT.md)
 - [Product scope](docs/PRODUCT_SPEC.md)
 - [Architecture and SMS design](docs/ARCHITECTURE.md)
-- [Proposed database design](docs/DATABASE_DESIGN.md)
+- [Database design and current inventory](docs/DATABASE_DESIGN.md)
 - [API contract](docs/API_SPEC.md)
 - [Security and privacy](docs/SECURITY.md)
 - [FDD roadmap](docs/DEVELOPMENT_PLAN.md)

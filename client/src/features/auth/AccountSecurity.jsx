@@ -1,3 +1,6 @@
+import { Card } from '../../components/Card.jsx';
+import { KeyRound } from 'lucide-react';
+import { SecuritySection } from './SecuritySection.jsx';
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button.jsx';
@@ -15,7 +18,23 @@ const ContactSecurity = import.meta.env.DEV
     )
   : null;
 
-export function AccountSecurity({ heading = true }) {
+export function AccountSecurity({ children }) {
+  const { user } = useSession();
+  const { t } = useTranslation();
+  return (
+    <Card as="div" className="security-settings">
+      <PasswordAndSessions />
+      {children}
+      {import.meta.env.DEV && user.role === 'PATIENT' && (
+        <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
+          <ContactSecurity />
+        </Suspense>
+      )}
+    </Card>
+  );
+}
+
+function PasswordAndSessions() {
   const { t, i18n } = useTranslation();
   const { user, endRevokedSession } = useSession();
   const [action, setAction] = useState('');
@@ -76,9 +95,12 @@ export function AccountSecurity({ heading = true }) {
     });
   }
   return (
-    <section className="space-y-4">
-      {heading && <h2>{t('recoveryLive.accountSecurity')}</h2>}
-      <div className="flex flex-wrap gap-2">
+    <SecuritySection
+      icon={KeyRound}
+      title={t('recoveryLive.passwordSessions')}
+      description={t('recoveryLive.passwordSessionsHelp')}
+    >
+      <div className="security-actions">
         <Button disabled={busy} onClick={() => setAction('password')}>
           {t('recoveryLive.changePassword')}
         </Button>
@@ -103,8 +125,12 @@ export function AccountSecurity({ heading = true }) {
         </Button>
       </div>
       {action && (
-        <form key={action} className="grid max-w-md gap-3" onSubmit={submit}>
-          <h3>
+        <form
+          key={action}
+          className="mh-stack border-t border-border pt-4"
+          onSubmit={submit}
+        >
+          <h3 className="font-bold">
             {t(
               action === 'password'
                 ? 'recoveryLive.changePassword'
@@ -135,10 +161,10 @@ export function AccountSecurity({ heading = true }) {
             </>
           )}
           {user.role !== 'PATIENT' && !user.localPasswordOnly && (
-            <label className="grid gap-1">
+            <label className="mh-field">
               {t('staffAuth.code')}
               <input
-                className="rounded-md border p-2"
+                className="mh-control"
                 inputMode="numeric"
                 pattern="[0-9]{6}"
                 maxLength={6}
@@ -148,7 +174,7 @@ export function AccountSecurity({ heading = true }) {
               />
             </label>
           )}
-          <label className="flex gap-2">
+          <label className="mh-choice">
             <input required type="checkbox" />
             {t('recoveryLive.confirmAll')}
           </label>
@@ -164,7 +190,7 @@ export function AccountSecurity({ heading = true }) {
       )}
       {sessions && (
         <section className="space-y-2">
-          <h3>{t('recoveryLive.sessions')}</h3>
+          <h3 className="font-bold">{t('recoveryLive.sessions')}</h3>
           {sessions.length === 0 && <p>{t('recoveryLive.none')}</p>}
           <ul className="grid gap-3">
             {sessions.map((item) => (
@@ -228,7 +254,7 @@ export function AccountSecurity({ heading = true }) {
       )}
       {records && (
         <section className="space-y-2">
-          <h3>{t('recoveryLive.activity')}</h3>
+          <h3 className="font-bold">{t('recoveryLive.activity')}</h3>
           {records.length === 0 && <p>{t('recoveryLive.none')}</p>}
           <ul>
             {records.map((item, index) => (
@@ -240,12 +266,7 @@ export function AccountSecurity({ heading = true }) {
           </ul>
         </section>
       )}
-      {import.meta.env.DEV && user.role === 'PATIENT' && (
-        <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
-          <ContactSecurity />
-        </Suspense>
-      )}
       {error && <p role="alert">{t(error)}</p>}
-    </section>
+    </SecuritySection>
   );
 }

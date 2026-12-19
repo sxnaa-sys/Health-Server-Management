@@ -18,11 +18,7 @@ export function LanguageSelector() {
           </option>
         ))}
       </select>
-      <ChevronDown
-        className="pointer-events-none absolute right-3"
-        aria-hidden="true"
-        size={14}
-      />
+      <ChevronDown className="right-3" aria-hidden="true" size={14} />
     </label>
   );
 }

@@ -189,6 +189,7 @@ function age(birth) {
 }
 function Pager({ page, setPage, next }) {
   const { t } = useTranslation();
+  if (page <= 1 && !next) return null;
   return (
     <nav className="mh-inline" aria-label={t('patientDirectory.pagination')}>
       <Button

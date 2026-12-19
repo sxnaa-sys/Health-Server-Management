@@ -22,6 +22,14 @@ Phase 2.2 adds reusable presentation primitives for the existing React and Tailw
 
 The library exposes 91 function components including BrandLogo and LanguageSelector, plus the existing ErrorBoundary class. Lightweight aliases share implementations when they describe different composition roles. SearchableSelect and CheckboxGroup cover the current search-and-select and multiple-selection needs. Separate multi-select and avatar-group widgets are deferred until a screen requires them.
 
+## Field and action rows
+
+Use `.mh-field-toolbar` for a labeled search field with actions. Use `.mh-date-toolbar` with a labeled date input followed by `.mh-date-actions` for a date and its three navigation buttons. Order controls consistently in the DOM and visually. Both layouts align the input and button bottoms. Compact layouts respond to the available container width. Reserve `.mh-inline` for peers such as a group of buttons. Check with `node scripts/test-toolbar-layout.mjs`.
+
+## Composite control styling
+
+Give a control one visible boundary. The language label positions decorative icons over the native select, which owns the complete hit area. For wrapped text and date inputs, `.mh-input-wrap` owns the border and field focus indicator. A nested clear or visibility button gets an independent inset indicator when tabbed to. Standalone selects and calendar triggers keep their own border. Run `node scripts/test-composite-controls.mjs` after changing shared form defaults.
+
 ## Usage
 
 Use a button for actions and a link for navigation. Provide a textual label for every meaningful control, including custom icons.

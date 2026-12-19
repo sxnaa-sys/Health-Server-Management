@@ -20,6 +20,9 @@
   .portal-header .language {
     @apply shrink-0;
   }
+  .portal-header .language > select {
+    @apply max-sm:pl-3;
+  }
   .portal-header .language > svg:first-child {
     @apply hidden sm:block;
   }

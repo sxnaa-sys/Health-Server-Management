@@ -239,7 +239,7 @@ export default function PatientPortal() {
             refresh={reloadPreferences}
           />
         ) : route === 'settings/security' ? (
-          <AccountSecurity heading={false} />
+          <AccountSecurity />
         ) : route === 'settings' ? (
           <div className="patient-dashboard-section">
             {['settings/security', 'settings/reminders'].map((id) => (

@@ -207,6 +207,7 @@ function choices(copy, values, withAll = true) {
 }
 function Pager({ page, previous, next, hasNext }) {
   const { copy } = useLabels();
+  if (page <= 1 && !hasNext) return null;
   return (
     <nav className="mh-inline" aria-label={copy('pagination')}>
       <Button variant="secondary" disabled={page <= 1} onClick={previous}>

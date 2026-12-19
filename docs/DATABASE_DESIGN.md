@@ -1,5 +1,11 @@
 # Proposed MongoDB design
 
+## Implemented inventory
+
+Use the explicit model collections and the compatibility inventory in `server/src/config/defense-indexes.js` for current definitions. The early proposal below is historical. Run `node scripts/check-application-readiness.mjs` for a bounded configuration, database role and index metadata check. It neither seeds the catalog nor repairs indexes. Compatibility cannot establish record counts, eligibility or publication.
+
+Invitation revocation matches an unexpired pending invitation, clears the digest and appends the audit event in one transaction. The [restore drill](FINAL_DEVELOPMENT.md) compares documents and ordered appointment index definitions in generated loopback namespaces only.
+
 The target Atlas database is `manito_health`. Phase 1 defines connection and readiness behavior. Schema details and indexes below are proposals for later approvals.
 
 | Collection              | Proposed purpose and relationships                                                    | Candidate indexes                                                                                            |

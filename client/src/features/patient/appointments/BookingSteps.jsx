@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Input } from '../../../components/forms/FilterFields.jsx';
 import { Button } from '../../../components/Button.jsx';
 import { paths, url } from '../../service-access/Shared.jsx';
 import {
@@ -80,19 +81,16 @@ export function DirectoryStep({
   return (
     <div className="mh-stack">
       <form
-        className="mh-inline"
+        className="mh-field-toolbar"
         onSubmit={(event) => {
           event.preventDefault();
           setSearch(text.trim());
           setPage(1);
         }}
       >
-        <label htmlFor="booking-search">
-          {copy(doctor ? 'searchDoctors' : 'searchServices')}
-        </label>
-        <input
+        <Input
           id="booking-search"
-          className="mh-control"
+          label={copy(doctor ? 'searchDoctors' : 'searchServices')}
           maxLength={120}
           value={text}
           onChange={(event) => setText(event.target.value)}

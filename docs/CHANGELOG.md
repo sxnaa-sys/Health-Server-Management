@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-19 · Settings layout
+
+- Grouped account actions and two-step verification in a single responsive panel. Restored section headings on the security subpage and aligned the development contact section. Added bilingual Chromium checks for the action grids and expandable forms.
+
+## 2026-12-19 · Schedule and filter alignment
+
+- Aligned schedule buttons with the Manila date input, kept period navigation together on compact screens and separated results from filters. Corrected similar search and filter rows in Administrator and Patient views.
+- Hid inactive single-page controls and retained navigation on later pages. Added bilingual layout regression coverage in `scripts/test-toolbar-layout.mjs`.
+
+## 2026-12-19 · Composite control follow-up
+
+- Removed the nested language border and made the whole selector clickable. Separated field and action focus in search and password controls. Added [Chromium checks at four widths](FINAL_DEVELOPMENT.md#follow-up-verification--composite-controls).
+
+## 2026-12-19 · Final local development
+
+- Preserved the third replacement link's revocation path and made digest removal and audit transactional. Distinguished disabled recovery, temporary failure and missing proof.
+- Reworked live dashboards, appointment feedback, bilingual records, staff paging, dialogs and correction review actions. Deferred staff code loading and removed stale placeholder copy.
+- Added opt-in route evidence, recovery browser coverage, read-only readiness checks and a synthetic restore drill. See the [verification report](FINAL_DEVELOPMENT.md) and [role guides](USER_GUIDE.md).
+
 ## System-wide interface refinement correction
 
 - Restored visible shared borders, control surfaces, padding, and minimum heights after Tailwind's native form reset conflicted with the transparent `.mh-control` treatment.

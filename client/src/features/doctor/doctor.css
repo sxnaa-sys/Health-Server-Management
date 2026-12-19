@@ -95,7 +95,7 @@
     @apply grid min-w-0 gap-3 border-t border-border pt-4;
   }
   .doctor-appointment-date-toolbar {
-    @apply mb-4 flex flex-wrap items-end gap-2 rounded-md border border-border bg-background p-3;
+    @apply rounded-md border border-border bg-background p-3;
   }
   .doctor-appointment-days {
     @apply grid gap-3;

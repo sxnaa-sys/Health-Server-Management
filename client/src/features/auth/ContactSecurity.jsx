@@ -1,3 +1,5 @@
+import { Contact } from 'lucide-react';
+import { SecuritySection } from './SecuritySection.jsx';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -43,9 +45,11 @@ export function ContactSecurity() {
   }
 
   return (
-    <section className="space-y-3">
-      <h3>{t('recoveryLive.contactTitle')}</h3>
-      <p>{t('recoveryLive.simulationHelp')}</p>
+    <SecuritySection
+      icon={Contact}
+      title={t('recoveryLive.contactTitle')}
+      description={t('recoveryLive.simulationHelp')}
+    >
       {!open && !pending && !token && (
         <Button onClick={() => setOpen(true)}>
           {t('recoveryLive.changeContact')}
@@ -122,6 +126,6 @@ export function ContactSecurity() {
         </form>
       )}
       {error && <p role="alert">{t('recoveryLive.securityError')}</p>}
-    </section>
+    </SecuritySection>
   );
 }

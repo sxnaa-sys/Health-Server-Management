@@ -152,6 +152,7 @@ function Result({ state, children }) {
 }
 function Pager({ page, setPage, next }) {
   const { t } = useCopy();
+  if (page <= 1 && !next) return null;
   return (
     <nav className="mh-inline" aria-label={t('patientDirectory.pagination')}>
       <Button

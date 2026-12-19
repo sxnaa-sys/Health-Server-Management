@@ -23,6 +23,9 @@
   .patient-header-actions {
     @apply flex max-w-full items-center gap-1 sm:gap-2;
   }
+  .patient-header-actions .language > select {
+    @apply max-sm:pl-3;
+  }
   .patient-header-actions .language > svg:first-child,
   .patient-account > span:not(.mh-avatar) {
     @apply hidden sm:inline;

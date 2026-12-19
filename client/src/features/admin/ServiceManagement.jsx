@@ -105,6 +105,7 @@ function Select({ name, label, value, options, empty, required }) {
 }
 function Pager({ data, go }) {
   const { c } = useCopy();
+  if (data.page <= 1 && data.total <= data.size) return null;
   return (
     <nav aria-label={c('pages')} className="mh-inline my-2">
       <Button disabled={data.page <= 1} onClick={() => go(data.page - 1)}>
@@ -888,7 +889,7 @@ function AssignedDoctors({ row, ready, done }) {
       {!row.archivedAt && (
         <SectionCard title={c('assignDoctor')}>
           <form
-            className="mh-inline"
+            className="mh-field-toolbar mb-3"
             onSubmit={(event) => {
               event.preventDefault();
               setCandidatePage(1);

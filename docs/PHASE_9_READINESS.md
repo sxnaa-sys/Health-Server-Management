@@ -1,6 +1,6 @@
 # Phase 9 readiness assessment
 
-Phase 9 implementation requires separate project-owner authorization. This readiness assessment records the prerequisites identified during Phase 8.6.
+The owner subsequently authorized Phase 9 and local Phase 10 work. See the [final local report](FINAL_DEVELOPMENT.md) for results and outstanding acceptance. The table preserves the prerequisites identified during Phase 8.6.
 
 | Area                     | Remaining prerequisites                                                                                                                                                                                                                                 |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

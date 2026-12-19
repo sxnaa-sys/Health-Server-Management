@@ -1,5 +1,9 @@
 # Security and privacy
 
+## Final local verification boundary
+
+Read the [local assessment](FINAL_DEVELOPMENT.md) before using historical phase instructions. The application readiness probe checks metadata only. Run writes, restoration, replay, concurrency and audit failure exercises exclusively on the disposable test primary. Keep capture directories private and ignored. Use only synthetic accounts, never record MFA keys or copy bearer links into a report. The development verification provides no authority to process real records, deliver messages or deploy.
+
 ## Phase 1 safeguards
 
 - Helmet security headers, with HSTS enabled in production mode. Vite and Express expose loopback listeners in development.

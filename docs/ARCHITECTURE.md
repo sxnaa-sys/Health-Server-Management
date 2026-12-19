@@ -1,5 +1,11 @@
 # Architecture
 
+## Current local application
+
+Vite proxies same-origin API calls to Express. React Router loads public, authentication, staff and Patient workspaces on demand. The shared shell handles navigation and language. Feature readers manage request cancellation and refresh. Express creates the app separately from the listener and scheduler. Server middleware derives the principal from the session and enforces role, scope and readiness before feature services query MongoDB. A Guardian uses a Patient account with a separately checked relationship. Direct browser access to Atlas is never required.
+
+Operational dashboards use scoped workflow queries. Reporting has a separate aggregate, disclosure, quota and audit path. Notification jobs use simulated delivery. See the [verification boundary](FINAL_DEVELOPMENT.md) for the distinction between the configured application and the loopback test replica.
+
 ## Runtime
 
 React and React Router provide the public landing and not-found routes. The system-status welcome is development-only at `/dev`. Vite handles development and bundling. Tailwind CSS supplies the design tokens and responsive styles. Lucide provides interface icons and Plus Jakarta Sans is bundled. Vite development also exposes a lazy-loaded brand preview whose code and assets are excluded from production. i18next resolves English and Filipino resources and stores only the language preference in browser local storage. Zod validates API response shapes and the app presents recognized service statuses with localized text.

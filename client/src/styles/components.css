@@ -40,6 +40,34 @@
   .panel[data-surface='raised'] {
     @apply shadow-raised;
   }
+  .security-settings {
+    @apply grid min-w-0 divide-y divide-border;
+    container-type: inline-size;
+  }
+  .security-section {
+    @apply grid min-w-0 items-start gap-4;
+    container-type: inline-size;
+  }
+  .security-settings > .security-section:not(:first-child) {
+    @apply pt-6;
+  }
+  .security-settings > .security-section:not(:last-child) {
+    @apply pb-6;
+  }
+  .security-actions {
+    @apply grid min-w-0 gap-2;
+  }
+  @container (min-width: 30rem) {
+    .security-actions {
+      @apply grid-cols-2 auto-rows-fr;
+    }
+  }
+  @container (min-width: 50rem) {
+    .security-settings > .security-section {
+      @apply gap-8;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+  }
   .mh-card-header {
     @apply flex flex-wrap items-start justify-between gap-3;
   }
@@ -52,6 +80,48 @@
   }
   .mh-inline {
     @apply flex min-w-0 flex-wrap items-center gap-2;
+  }
+  /* Align buttons with the control under its label, including multiline labels. */
+  .mh-field-toolbar,
+  .mh-date-toolbar {
+    @apply flex min-w-0 flex-wrap items-end gap-2;
+    container-type: inline-size;
+  }
+  .mh-field-toolbar > .mh-field {
+    @apply max-w-full flex-1 basis-48;
+  }
+  .mh-date-toolbar {
+    @apply mb-4;
+  }
+  .mh-date-toolbar > .mh-field {
+    @apply max-w-full gap-1 text-small font-semibold;
+  }
+  .mh-date-toolbar .mh-control {
+    @apply font-normal;
+  }
+  .mh-date-actions {
+    @apply grid min-w-0 grid-flow-col gap-2;
+  }
+  @container (max-width: 31rem) {
+    .mh-date-toolbar > .mh-field,
+    .mh-date-actions {
+      @apply w-full;
+    }
+    .mh-date-actions {
+      @apply grid-cols-3;
+    }
+    .mh-date-actions > .action {
+      @apply min-w-0 px-1;
+    }
+  }
+  @container (max-width: 20rem) {
+    .mh-field-toolbar > .mh-field,
+    .mh-field-toolbar > .action {
+      @apply basis-full;
+    }
+    .mh-date-actions > .action {
+      @apply text-xs;
+    }
   }
   .mh-grid {
     @apply grid min-w-0 gap-4;
@@ -67,10 +137,7 @@
     @apply px-1;
   }
   .mh-input-wrap {
-    @apply flex min-w-0 items-center gap-2 rounded-md border border-control-border bg-surface px-2;
-  }
-  .mh-input-wrap:focus-within {
-    @apply outline-2 outline-offset-2 outline-focus;
+    @apply flex min-w-0 self-start items-center gap-2 rounded-md border border-control-border bg-surface px-2;
   }
   .mh-input-wrap:has(.mh-control[aria-invalid='true']),
   .mh-select[aria-invalid='true'] {
@@ -89,11 +156,18 @@
   .mh-input-wrap .mh-control {
     @apply rounded-none border-0 bg-transparent px-1;
   }
-  .mh-input-wrap .mh-control:focus-visible {
+  /* One focus indicator for the field or the independently tabbable action. */
+  .mh-input-wrap:has(> .mh-control:focus) {
+    @apply outline-2 outline-offset-2 outline-focus;
+  }
+  .mh-input-wrap:has(> .mh-control:focus) > .mh-control {
     outline: none;
   }
-  .mh-input-wrap:has(.mh-control:focus-visible) {
-    @apply outline-2 outline-offset-2 outline-focus;
+  .mh-input-wrap > .action[data-variant='ghost']:focus-visible {
+    @apply -outline-offset-4;
+  }
+  .mh-input-wrap > .action[data-variant='ghost']:disabled {
+    @apply border-transparent bg-transparent;
   }
   .mh-control[type='search']::-webkit-search-cancel-button {
     display: none;

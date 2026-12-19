@@ -745,16 +745,9 @@ export function StaffHome() {
     case 'settings':
     case 'settings/security':
       content = (
-        <div className="mh-grid items-start">
-          {!localPasswordOnly && (
-            <Card>
-              <StaffSecurity />
-            </Card>
-          )}
-          <Card>
-            <AccountSecurity heading={view !== 'settings/security'} />
-          </Card>
-        </div>
+        <AccountSecurity>
+          {!localPasswordOnly && <StaffSecurity />}
+        </AccountSecurity>
       );
       break;
     case 'doctors/invitations':

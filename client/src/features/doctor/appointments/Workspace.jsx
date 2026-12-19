@@ -148,7 +148,7 @@ function Agenda({ mode }) {
   );
   return (
     <SectionCard title={c(mode)} description={c('agendaHelp')}>
-      <div className="doctor-appointment-date-toolbar">
+      <div className="mh-date-toolbar doctor-appointment-date-toolbar">
         <Input
           label={c('date')}
           type="date"
@@ -157,15 +157,17 @@ function Agenda({ mode }) {
             if (event.target.value) setDay(event.target.value);
           }}
         />
-        <Button onClick={() => setDay(shiftDate(day, -days))}>
-          {c('previous')}
-        </Button>
-        <Button onClick={() => setDay(operationalCalendarDate())}>
-          {c('today')}
-        </Button>
-        <Button onClick={() => setDay(shiftDate(day, days))}>
-          {c('next')}
-        </Button>
+        <div className="mh-date-actions">
+          <Button onClick={() => setDay(shiftDate(day, -days))}>
+            {c('previous')}
+          </Button>
+          <Button onClick={() => setDay(operationalCalendarDate())}>
+            {c('today')}
+          </Button>
+          <Button onClick={() => setDay(shiftDate(day, days))}>
+            {c('next')}
+          </Button>
+        </div>
       </div>
       <Result state={state} refresh={refresh}>
         {(data) =>

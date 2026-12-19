@@ -118,6 +118,7 @@ const options = (c, values) => values.map((value) => [value, c(value)]);
 const inputs = (form) => new FormData(form);
 function Pager({ page, hasNext, go }) {
   const { c } = useCopy();
+  if (page <= 1 && !hasNext) return null;
   return (
     <nav className="mh-inline mt-3" aria-label={c('pagination')}>
       <Button

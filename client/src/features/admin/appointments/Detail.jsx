@@ -136,9 +136,9 @@ function Activity({ path }) {
   return (
     <SectionCard title={c('activity')}>
       <Result state={state}>
-        {(data) =>
-          data.rows.length ? (
-            <>
+        {(data) => (
+          <>
+            {data.rows.length ? (
               <ol className="mh-stack">
                 {data.rows.map((item) => {
                   const change = item.change;
@@ -195,6 +195,10 @@ function Activity({ path }) {
                   );
                 })}
               </ol>
+            ) : (
+              <p>{c('empty')}</p>
+            )}
+            {(page > 1 || data.hasNext) && (
               <div className="mh-inline mt-3">
                 <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
                   {c('previous')}
@@ -206,11 +210,9 @@ function Activity({ path }) {
                   {c('next')}
                 </Button>
               </div>
-            </>
-          ) : (
-            <p>{c('empty')}</p>
-          )
-        }
+            )}
+          </>
+        )}
       </Result>
     </SectionCard>
   );

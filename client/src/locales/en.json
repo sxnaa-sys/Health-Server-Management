@@ -590,7 +590,8 @@
     "cancel": "Cancel",
     "updated": "Account updated.",
     "audit": "Security audit",
-    "security": "Security settings",
+    "security": "Two-step verification",
+    "securityHelp": "Manage the authenticator and recovery codes you use to sign in.",
     "replaceCodes": "Replace recovery codes",
     "replaceConfirmation": "I understand that unused codes will stop working.",
     "event": {
@@ -742,6 +743,8 @@
     "wait": "Try again in {{seconds}} seconds.",
     "expired": "The recovery request has expired. Request a new code.",
     "invalidIdentifier": "Enter a valid email address or Philippine mobile number.",
+    "passwordSessions": "Password and sessions",
+    "passwordSessionsHelp": "Change your password, review recent activity or sign out of devices.",
     "accountSecurity": "Account and security",
     "changePassword": "Change password",
     "signOutAll": "Sign out all devices",

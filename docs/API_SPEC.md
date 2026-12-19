@@ -1,5 +1,11 @@
 # API specification
 
+## Final local contracts
+
+Under `/api/auth`, Administrator dashboard reads use `GET /staff/overview` and, where authorized, `GET /admin/appointments/stats`. Staff paging sends the previous last account ID as `after` to `GET /staff/accounts`. Search resets the cursor. `GET /doctor/appointments/options` returns up to 100 assigned service snapshots and a capped indicator. Missing appointment indexes fail closed. An empty successful result is distinct from a failed read. An inaccessible appointment detail remains indistinguishable from a missing one.
+
+`POST /staff/invitations/revoke` takes the invitation ID as `id`, requires Administrator management proof and returns 204 on committed revocation or 409 for an unavailable invitation. The issuance MFA gate remains separate. See [invitation handling](DOCTOR_INVITATIONS.md) and [password recovery](PASSWORD_RECOVERY.md).
+
 ## Implemented in Phase 1
 
 | Method and path   | Outcome                                                                                                                                                         |
