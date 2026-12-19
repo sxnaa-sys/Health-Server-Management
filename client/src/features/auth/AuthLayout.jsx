@@ -10,7 +10,6 @@ import {
   registrationBootstrap,
   registrationRequest,
 } from './registration-api.js';
-import { HeroFacilityPhoto } from '../public/HeroFacilityPhoto.jsx';
 import './auth.css';
 
 export function useAuthPreview() {
@@ -121,17 +120,6 @@ export default function AuthLayout() {
   const legal = pathname === '/privacy' || pathname === '/terms';
   return (
     <div className="auth-layout">
-      <aside className="auth-photo-panel">
-        <HeroFacilityPhoto />
-        <div className="auth-photo-caption">
-          <p>
-            {t('public.hero.headline')} {t('public.hero.accent')}
-          </p>
-          <span>
-            {t('tagline')} · {t('place')}
-          </span>
-        </div>
-      </aside>
       <main className="auth-main" tabIndex={-1} ref={main}>
         <header className="auth-header">
           <Link

@@ -44,9 +44,10 @@ await mongoose.connect(env.MONGODB_URI, {
   serverSelectionTimeoutMS: 3000,
 });
 const addresses = {
-  province: 'fixture-province-a',
-  municipality: 'fixture-town-a',
-  barangay: 'fixture-village-a',
+  region: '0500000000',
+  province: '0500500000',
+  municipality: '0500511000',
+  barangay: '0500511001',
 };
 const birth = '1990-04-21';
 const input = (mobileNumber) => ({
@@ -55,7 +56,7 @@ const input = (mobileNumber) => ({
   patient: { firstName: 'Niña', lastName: 'Halimbawa', dateOfBirth: birth },
   address: addresses,
   mobileNumber,
-  password: 'synthetic passphrase for enrollment',
+  password: 'Patient8',
   privacy: true,
   terms: true,
   privacyVersion: registrationLegalVersions.privacy,
@@ -90,6 +91,8 @@ try {
   for (const bad of [
     { role: 'ADMIN' },
     { privacy: false },
+    { password: 'patient8' },
+    { password: 'Pass8' },
     {
       patient: {
         firstName: 'Demo',
@@ -97,7 +100,7 @@ try {
         dateOfBirth: '2020-01-01',
       },
     },
-    { address: { ...addresses, barangay: 'fixture-village-b' } },
+    { address: { ...addresses, barangay: '1380601001' } },
     { mobileNumber: { $ne: null } },
   ]) {
     await post(client, csrf, '/register', {

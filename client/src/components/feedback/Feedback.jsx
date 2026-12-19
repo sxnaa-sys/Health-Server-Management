@@ -158,6 +158,7 @@ const stateIcons = {
 };
 export function FeedbackState({
   kind = 'empty',
+  icon: IconOverride,
   title,
   description,
   primaryAction,
@@ -165,9 +166,9 @@ export function FeedbackState({
   heading: Heading = 'h3',
 }) {
   const { t } = useTranslation();
-  const Icon = stateIcons[kind];
+  const Icon = IconOverride ?? stateIcons[kind];
   return (
-    <div className="mh-state">
+    <div className="mh-state" role={kind === 'error' ? 'alert' : undefined}>
       <Icon size={28} aria-hidden="true" />
       <Heading className="text-card font-bold">
         {title ?? t(`ui.feedback.${kind}.title`)}

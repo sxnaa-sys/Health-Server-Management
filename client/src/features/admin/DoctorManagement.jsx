@@ -8,6 +8,8 @@ import { Dialog } from '../../components/overlays/Overlays.jsx';
 import { formatOperationalDate } from '../../utils/date-time.js';
 import { changeStaffStatus, patientAdminWrite } from '../auth/login-api.js';
 import { useSession } from '../auth/SessionProvider.jsx';
+import { CatalogSuggestionFields } from './CatalogSuggestionFields.jsx';
+import { specialtySuggestions } from './catalog-suggestions.js';
 
 const api = '/admin/doctors';
 const taxonomy = '/admin/specialties';
@@ -153,11 +155,14 @@ function useFilters(allowed) {
   };
 }
 
-function FilterForm({ query, archived, change, children }) {
+function FilterForm({ query, archived, change, children, className = '' }) {
   const { c } = useCopy();
   return (
     <>
-      <nav className="mh-inline" aria-label={c('directory')}>
+      <nav
+        className={`mh-inline ${className ? 'admin-taxonomy-scope' : ''}`}
+        aria-label={c('directory')}
+      >
         <Button
           variant={archived ? 'secondary' : 'primary'}
           aria-pressed={!archived}
@@ -179,7 +184,7 @@ function FilterForm({ query, archived, change, children }) {
       </nav>
       <form
         key={JSON.stringify({ ...query, page: undefined })}
-        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 items-end mt-3"
+        className={`grid min-w-0 items-end gap-3 ${className ? '' : 'sm:grid-cols-2 lg:grid-cols-3'} ${className}`}
         onSubmit={(event) => {
           event.preventDefault();
           change({
@@ -195,7 +200,9 @@ function FilterForm({ query, archived, change, children }) {
           maxLength={100}
         />
         {children}
-        <div className="mh-inline">
+        <div
+          className={`mh-inline ${className ? 'admin-taxonomy-filter-actions' : ''}`}
+        >
           <Button type="submit">{c('filter')}</Button>
           <Button
             variant="secondary"
@@ -400,25 +407,24 @@ function Directory() {
 
 function SpecialtyFilter({ value }) {
   const { c } = useCopy();
-  const [selected, setSelected] = useState(value);
+  const current = useRead(taxonomy + encode({ page: 1 }));
+  const archived = useRead(taxonomy + encode({ page: 1, scope: 'archived' }));
+  const entries = new Map(
+    [...(current.data?.rows ?? []), ...(archived.data?.rows ?? [])].map(
+      (row) => [
+        String(row._id),
+        row.name + (row.archivedAt ? ` · ${c('archived')}` : ''),
+      ],
+    ),
+  );
   return (
-    <details className="mh-form-section">
-      <summary className="cursor-pointer">
-        {c('specialtyFilter')}
-        {selected && ' · ' + c('selected')}
-      </summary>
-      <input type="hidden" name="specialty" value={selected ?? ''} />
-      <SpecialtyPicker
-        label={c('specialtyFilter')}
-        activeOnly={false}
-        onSelect={(row) => setSelected(row._id)}
-      />
-      {selected && (
-        <Button variant="secondary" onClick={() => setSelected('')}>
-          {c('remove')}
-        </Button>
-      )}
-    </details>
+    <Select
+      name="specialty"
+      label={c('specialtyFilter')}
+      defaultValue={value}
+      blank={c('all')}
+      options={[...entries]}
+    />
   );
 }
 
@@ -489,7 +495,13 @@ function Confirm({
   );
 }
 
-function SpecialtyPicker({ row, onSelect, label, activeOnly = true }) {
+function SpecialtyPicker({
+  row,
+  onSelect,
+  label,
+  activeOnly = true,
+  showLegend = true,
+}) {
   const { c } = useCopy();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -503,7 +515,7 @@ function SpecialtyPicker({ row, onSelect, label, activeOnly = true }) {
   }
   return (
     <fieldset className="mh-form-section">
-      <legend className="font-bold">{label}</legend>
+      {showLegend && <legend className="font-bold">{label}</legend>}
       {row && <p>{row.name}</p>}
       <label className="mh-field">
         {c('searchSpecialties')}
@@ -1203,14 +1215,17 @@ function SpecialtyManager() {
   function fields(row) {
     return (
       <>
-        {!row && <Text name="code" label={c('code')} required maxLength={40} />}
-        <Text
-          name="name"
-          label={c('name')}
-          required
-          maxLength={120}
-          value={row?.name}
-        />
+        {row ? (
+          <Text
+            name="name"
+            label={c('name')}
+            required
+            maxLength={120}
+            value={row.name}
+          />
+        ) : (
+          <CatalogSuggestionFields c={c} suggestions={specialtySuggestions} />
+        )}
         <Text
           name="description"
           label={c('description')}
@@ -1222,29 +1237,31 @@ function SpecialtyManager() {
           name="status"
           label={c('operationalStatus')}
           options={options(c, ['ACTIVE', 'INACTIVE'])}
-          defaultValue={row?.status ?? 'ACTIVE'}
+          defaultValue={row?.status ?? 'INACTIVE'}
         />
       </>
     );
   }
   return (
-    <SectionCard title={c('specialties')}>
+    <SectionCard title={c('specialties')} className="admin-taxonomy-card">
       <Readiness state={readiness} />
       {notice && <p role="status">{c('saved')}</p>}
-      <Confirm
-        label={c('addSpecialty')}
-        disabled={!ready}
-        saved={saved}
-        execute={(data) =>
-          patientAdminWrite(taxonomy, {
-            code: data.get('code'),
-            ...details(data),
-          })
-        }
-      >
-        {fields()}
-      </Confirm>
-      <FilterForm {...filters} />
+      <div className="admin-taxonomy-controls">
+        <Confirm
+          label={c('addSpecialty')}
+          disabled={!ready}
+          saved={saved}
+          execute={(data) =>
+            patientAdminWrite(taxonomy, {
+              code: data.get('code'),
+              ...details(data),
+            })
+          }
+        >
+          {fields()}
+        </Confirm>
+        <FilterForm {...filters} className="admin-taxonomy-filter" />
+      </div>
       <Result state={state}>
         {({ rows, total, page, size }) => (
           <>

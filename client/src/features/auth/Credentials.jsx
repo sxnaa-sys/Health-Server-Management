@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button.jsx';
-import { PasswordInput } from '../../components/forms/Fields.jsx';
+import { FormMessage, PasswordInput } from '../../components/forms/Fields.jsx';
 import { Alert } from '../../components/feedback/Feedback.jsx';
 import { useSession } from './SessionProvider.jsx';
 import {
@@ -75,6 +75,7 @@ export function CredentialPage({ mode }) {
   async function submit(event) {
     event.preventDefault();
     if (!active || pending || !feedback.validate()) return;
+    setOutcome('');
     setPending(true);
     try {
       if (import.meta.env.DEV && state?.simulateFailure === true)
@@ -121,6 +122,7 @@ export function CredentialPage({ mode }) {
       );
       if (actualLogin) {
         setValues((current) => ({ ...current, password: '' }));
+        feedback.clear();
         if (error.retryAfter) setRetryAt(Date.now() + error.retryAfter * 1000);
       }
     } finally {
@@ -135,9 +137,6 @@ export function CredentialPage({ mode }) {
         <Alert variant="success" description={t('recoveryLive.completed')} />
       )}
       <p className="text-muted">{t(`auth.${mode}Help`)}</p>
-      {login && search.get('intent') === 'appointment' && (
-        <Alert description={t('auth.appointment')} />
-      )}
       {reset && demo && resetUntil <= now && outcome !== 'completed' && (
         <Alert variant="warning" description={t('auth.challenge')} />
       )}
@@ -159,17 +158,11 @@ export function CredentialPage({ mode }) {
           {t('session.signOut')}
         </Button>
       )}
-      {outcome && (
+      {outcome && !actualLogin && (
         <Alert
           announce
           variant={outcome === 'completed' ? 'success' : 'error'}
-          description={
-            actualLogin
-              ? t(`session.errors.${outcome}`, {
-                  defaultValue: t('session.unavailable'),
-                })
-              : t(`auth.${outcome}`)
-          }
+          description={t(`auth.${outcome}`)}
         />
       )}
       {outcome !== 'completed' && (
@@ -199,6 +192,13 @@ export function CredentialPage({ mode }) {
             <Button type="submit" variant="primary" fullWidth loading={pending}>
               {t(login ? 'auth.login' : reset ? 'auth.reset' : 'auth.next')}
             </Button>
+            {actualLogin && outcome && (
+              <FormMessage role="alert">
+                {t(`session.errors.${outcome}`, {
+                  defaultValue: t('session.errors.SERVICE_UNAVAILABLE'),
+                })}
+              </FormMessage>
+            )}
           </fieldset>
         </form>
       )}

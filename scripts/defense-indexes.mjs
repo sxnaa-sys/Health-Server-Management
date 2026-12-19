@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
 import mongoose from 'mongoose';
-import { parse } from 'dotenv';
 import { loadEnv } from '../server/src/config/env.js';
 import {
   defenseDatabaseName,
@@ -15,10 +13,10 @@ async function run() {
   if (rest.length || !['inspect', 'install'].includes(action))
     throw new Error('Expected inspect or install.');
   const env = loadEnv();
-  const operator = parse(
-    readFileSync(new URL('../server/.env.defense-operator', import.meta.url)),
-  );
-  const client = new mongoose.mongo.MongoClient(operator.MONGODB_URI, {
+  const operatorUri = process.env.MANITO_INDEX_OPERATOR_URI;
+  if (!operatorUri)
+    throw new Error('Operator URI must be supplied explicitly.');
+  const client = new mongoose.mongo.MongoClient(operatorUri, {
     tls: true,
     tlsAllowInvalidCertificates: false,
     tlsAllowInvalidHostnames: false,
@@ -28,11 +26,9 @@ async function run() {
     const db = client.db(defenseDatabaseName);
     if (
       !env.DEFENSE_MODE ||
-      !(await verifyDefenseDatabase(
-        { ...env, MONGODB_URI: operator.MONGODB_URI },
-        db,
-        { application: false },
-      ))
+      !(await verifyDefenseDatabase({ ...env, MONGODB_URI: operatorUri }, db, {
+        application: false,
+      }))
     )
       throw new Error('Unexpected defense database target.');
     const inventory = await inspectDefenseIndexes(db);

@@ -1148,7 +1148,7 @@ function DoctorSchedule({ id }) {
                     <ReferenceFilter kind="service" value={safe.service} />
                     <Button type="submit">{c('filter')}</Button>
                   </form>
-                  <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+                  <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-7">
                     {dates.map((item, index) => (
                       <li
                         className="rounded-lg border border-border p-2 min-w-0 break-words"

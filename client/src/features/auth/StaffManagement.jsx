@@ -2,12 +2,13 @@ import { useSession } from './SessionProvider.jsx';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PasswordInput } from '../../components/forms/Fields.jsx';
+import { Dialog } from '../../components/overlays/Overlays.jsx';
+import { useRead } from '../admin/useManagementRead.js';
 import { Button } from '../../components/Button.jsx';
 import {
   authenticatorReplacement,
   changeStaffStatus,
   regenerateStaffRecovery,
-  staffAccounts,
   staffAudit,
 } from './login-api.js';
 
@@ -18,7 +19,6 @@ export function StaffManagement({
   localPasswordOnly = false,
 }) {
   const { t } = useTranslation();
-  const [rows, setRows] = useState();
   const [filter, setFilter] = useState({});
   const [details, setDetails] = useState();
   const [selection, setSelection] = useState();
@@ -26,22 +26,29 @@ export function StaffManagement({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  useEffect(() => {
-    let active = true;
-    staffAccounts(doctorOnly ? { role: 'DOCTOR' } : {}).then(
-      (page) => {
-        if (active) setRows(page);
-      },
-      () => {
-        if (active) setError('staffAuth.live.managementUnavailable');
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [doctorOnly]);
+  const [cursors, setCursors] = useState([]);
+  const [revision, refresh] = useState(0);
+  const query = new URLSearchParams({
+    ...filter,
+    ...(doctorOnly && { role: 'DOCTOR' }),
+    ...(cursors.length > 0 && { after: cursors.at(-1) }),
+  });
+  const { data: rows, error: readError } = useRead(
+    '/staff/accounts?' + query,
+    revision,
+    { abortable: true },
+  );
+  function changePage(next) {
+    setCursors(next);
+    setError('');
+    setMessage('');
+    setSelection(undefined);
+    setDetails(undefined);
+    refresh((v) => v + 1);
+  }
 
   async function run(operation) {
+    if (busy) return;
     setBusy(true);
     setError('');
     setMessage('');
@@ -59,36 +66,35 @@ export function StaffManagement({
       setBusy(false);
     }
   }
-  async function search(event) {
+  function search(event) {
     event.preventDefault();
-    const query = Object.fromEntries(
-      [...new FormData(event.currentTarget)].filter(([, value]) => value),
+    if (busy) return;
+    setFilter(
+      Object.fromEntries(
+        [...new FormData(event.currentTarget)]
+          .map(([key, value]) => [key, value.trim()])
+          .filter(([, value]) => value),
+      ),
     );
-    if (doctorOnly) query.role = 'DOCTOR';
-    await run(async () => {
-      setFilter(query);
-      setRows(await staffAccounts(query));
-      setSelection(undefined);
-    });
+    changePage([]);
   }
   return (
     <section className="space-y-4">
       <h2 className="text-card font-bold">
         {t(doctorOnly ? 'staffAuth.live.directory' : 'staffAuth.accounts')}
       </h2>
-      <form className="flex flex-wrap items-end gap-3" onSubmit={search}>
+      <form
+        className="grid gap-3 items-end sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_auto]"
+        onSubmit={search}
+      >
         <label className="grid gap-1">
           {t('staffAuth.search')}
-          <input
-            className="rounded-md border p-2"
-            maxLength={100}
-            name="search"
-          />
+          <input className="mh-control" maxLength={100} name="search" />
         </label>
         {!doctorOnly && (
           <label className="grid gap-1">
             {t('staffAuth.role')}
-            <select className="rounded-md border p-2" name="role">
+            <select className="mh-control" name="role">
               <option value="">{t('staffAuth.all')}</option>
               {['ADMIN', 'DOCTOR', 'PATIENT'].map((role) => (
                 <option value={role} key={role}>
@@ -100,7 +106,7 @@ export function StaffManagement({
         )}
         <label className="grid gap-1">
           {t('staffAuth.accountStatus')}
-          <select className="rounded-md border p-2" name="status">
+          <select className="mh-control" name="status">
             <option value="">{t('staffAuth.all')}</option>
             {[
               'PENDING_VERIFICATION',
@@ -118,12 +124,24 @@ export function StaffManagement({
           {t('staffAuth.search')}
         </Button>
       </form>
-      {!rows && !error && <p role="status">{t('ui.loading')}</p>}
+      {readError ? (
+        <div className="mh-stack" role="alert">
+          <p>{t('staffAuth.live.managementUnavailable')}</p>
+          <Button onClick={() => refresh((v) => v + 1)}>
+            {t('enrollment.retry')}
+          </Button>
+        </div>
+      ) : (
+        !rows && <p role="status">{t('ui.loading')}</p>
+      )}
       {rows && (
-        <ul className="grid gap-2">
+        <ul className="divide-y divide-border border-y border-border">
           {rows.map((row) => (
-            <li className="flex flex-wrap items-center gap-2" key={row._id}>
-              <strong>
+            <li
+              className="grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center"
+              key={row._id}
+            >
+              <strong className="break-words">
                 {[row.firstName, row.lastName].filter(Boolean).join(' ') ||
                   row.username}
               </strong>
@@ -131,130 +149,170 @@ export function StaffManagement({
                 {t('staffAuth.' + row.role)} ·{' '}
                 {t('staffAuth.status.' + row.status)}
               </span>
-              <Button onClick={() => setDetails(row)}>
-                {t('staffAuth.live.details')}
-              </Button>
-              {row.role === 'DOCTOR' &&
-                ['ACTIVE', 'SUSPENDED'].includes(row.status) && (
-                  <Button disabled={busy} onClick={() => setSelection(row)}>
-                    {t(
-                      row.status === 'ACTIVE'
-                        ? 'staffAuth.suspend'
-                        : 'staffAuth.reactivate',
-                    )}
-                  </Button>
-                )}
+              <div className="mh-inline">
+                <Button onClick={() => setDetails(row)}>
+                  {t('staffAuth.live.details')}
+                </Button>
+                {row.role === 'DOCTOR' &&
+                  ['ACTIVE', 'SUSPENDED'].includes(row.status) && (
+                    <Button
+                      disabled={busy}
+                      onClick={() => {
+                        setReason(reasons[0]);
+                        setError('');
+                        setSelection(row);
+                      }}
+                    >
+                      {t(
+                        row.status === 'ACTIVE'
+                          ? 'staffAuth.suspend'
+                          : 'staffAuth.reactivate',
+                      )}
+                    </Button>
+                  )}
+              </div>
             </li>
           ))}
         </ul>
       )}
       {rows?.length === 0 && <p role="status">{t('staffAuth.noResults')}</p>}
-      {rows?.length === 25 && (
-        <Button
-          disabled={busy}
-          onClick={() =>
-            void run(async () =>
-              setRows(
-                await staffAccounts({
-                  ...filter,
-                  ...(doctorOnly && { role: 'DOCTOR' }),
-                  after: rows.at(-1)._id,
-                }),
-              ),
-            )
-          }
+      {rows && (rows.length === 25 || cursors.length > 0) && (
+        <nav
+          className="mh-inline"
+          aria-label={t('patientDirectory.pagination')}
         >
-          {t('staffAuth.nextPage')}
-        </Button>
+          <Button
+            disabled={busy || !cursors.length}
+            onClick={() => changePage(cursors.slice(0, -1))}
+          >
+            {t('patientDirectory.previous')}
+          </Button>
+          <span>
+            {t('patientDirectory.page', { page: cursors.length + 1 })}
+          </span>
+          <Button
+            disabled={busy || rows.length < 25}
+            onClick={() => changePage([...cursors, rows.at(-1)._id])}
+          >
+            {t('staffAuth.nextPage')}
+          </Button>
+        </nav>
       )}
-      {details && (
-        <div className="mh-form-section">
-          <strong>
-            {[details.firstName, details.lastName].filter(Boolean).join(' ') ||
-              details.username}
-          </strong>
-          {details.username && (
+      <Dialog
+        title={t('staffAuth.live.details')}
+        open={Boolean(details)}
+        onOpenChange={(open) => !open && setDetails(undefined)}
+      >
+        {details && (
+          <div className="mh-form-section">
+            <strong>
+              {[details.firstName, details.lastName]
+                .filter(Boolean)
+                .join(' ') || details.username}
+            </strong>
+            {details.username && (
+              <p>
+                {t('staffAuth.live.username')} · {details.username}
+              </p>
+            )}
             <p>
-              {t('staffAuth.live.username')} · {details.username}
+              {t('staffAuth.' + details.role)} ·{' '}
+              {t('staffAuth.status.' + details.status)}
             </p>
-          )}
-          <p>
-            {t('staffAuth.' + details.role)} ·{' '}
-            {t('staffAuth.status.' + details.status)}
-          </p>
-          <div>
-            <Button onClick={() => setDetails(undefined)}>
+            <div>
+              <Button onClick={() => setDetails(undefined)}>
+                {t('staffAuth.cancel')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+      <Dialog
+        title={t(
+          selection?.status === 'ACTIVE'
+            ? 'staffAuth.suspend'
+            : 'staffAuth.reactivate',
+        )}
+        open={Boolean(selection)}
+        dismissible={!busy}
+        onOpenChange={(open) => {
+          if (!open && !busy) {
+            setSelection(undefined);
+            setError('');
+          }
+        }}
+      >
+        {selection && (
+          <form
+            className="grid max-w-md gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const currentPassword = new FormData(form).get('currentPassword');
+              if (localPasswordOnly)
+                form.elements.namedItem('currentPassword').value = '';
+              void run(async () => {
+                await changeStaffStatus(
+                  selection.status === 'ACTIVE' ? 'suspend' : 'reactivate',
+                  {
+                    id: selection._id,
+                    reason,
+                    confirmed: true,
+                    ...(localPasswordOnly && { currentPassword }),
+                  },
+                );
+                setSelection(undefined);
+                refresh((value) => value + 1);
+                setDetails(undefined);
+                setMessage('staffAuth.updated');
+              });
+            }}
+          >
+            <p>
+              {[selection.firstName, selection.lastName]
+                .filter(Boolean)
+                .join(' ') || selection.username}
+            </p>
+            <label>
+              {t('staffAuth.reason')}{' '}
+              <select
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              >
+                {reasons.map((item) => (
+                  <option key={item} value={item}>
+                    {t('staffAuth.' + item)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex gap-2">
+              <input required type="checkbox" />
+              {t('staffAuth.confirmChange')}
+            </label>
+            {localPasswordOnly && (
+              <PasswordInput
+                name="currentPassword"
+                label={t('staffAuth.live.currentPassword')}
+                required
+              />
+            )}
+            <Button disabled={busy} type="submit">
+              {t('staffAuth.save')}
+            </Button>
+            {error && <p role="alert">{t(error)}</p>}
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setSelection(undefined);
+                setError('');
+              }}
+            >
               {t('staffAuth.cancel')}
             </Button>
-          </div>
-        </div>
-      )}
-      {selection && (
-        <form
-          className="grid max-w-md gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const currentPassword = new FormData(form).get('currentPassword');
-            if (localPasswordOnly)
-              form.elements.namedItem('currentPassword').value = '';
-            void run(async () => {
-              await changeStaffStatus(
-                selection.status === 'ACTIVE' ? 'suspend' : 'reactivate',
-                {
-                  id: selection._id,
-                  reason,
-                  confirmed: true,
-                  ...(localPasswordOnly && { currentPassword }),
-                },
-              );
-              setSelection(undefined);
-              setRows(
-                await staffAccounts(
-                  doctorOnly ? { ...filter, role: 'DOCTOR' } : filter,
-                ),
-              );
-              setDetails(undefined);
-              setMessage('staffAuth.updated');
-            });
-          }}
-        >
-          <p>
-            {selection.firstName} {selection.lastName}
-          </p>
-          <label>
-            {t('staffAuth.reason')}{' '}
-            <select
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            >
-              {reasons.map((item) => (
-                <option key={item} value={item}>
-                  {t('staffAuth.' + item)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex gap-2">
-            <input required type="checkbox" />
-            {t('staffAuth.confirmChange')}
-          </label>
-          {localPasswordOnly && (
-            <PasswordInput
-              name="currentPassword"
-              label={t('staffAuth.live.currentPassword')}
-              required
-            />
-          )}
-          <Button disabled={busy} type="submit">
-            {t('staffAuth.save')}
-          </Button>
-          <Button onClick={() => setSelection(undefined)}>
-            {t('staffAuth.cancel')}
-          </Button>
-        </form>
-      )}
-      {error && <p role="alert">{t(error)}</p>}
+          </form>
+        )}
+      </Dialog>
       {message && <p role="status">{t(message)}</p>}
     </section>
   );

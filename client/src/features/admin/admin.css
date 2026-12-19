@@ -1,4 +1,52 @@
 @layer components {
+  .admin-taxonomy-card,
+  .admin-taxonomy-card > div {
+    @apply w-full min-w-0;
+  }
+  .admin-taxonomy-controls {
+    @apply grid min-w-0 gap-4;
+  }
+  .admin-taxonomy-scope {
+    @apply mb-1;
+  }
+  .admin-taxonomy-filter {
+    @apply grid min-w-0 items-end gap-3;
+    width: 100%;
+    max-width: 56rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-taxonomy-filter-actions {
+    @apply min-w-0;
+    grid-column: 1 / -1;
+  }
+  .admin-taxonomy-card [role='status'] {
+    @apply my-2;
+  }
+  .appointment-sections .action[aria-current='page'] {
+    @apply border-interactive bg-selected text-dark-teal;
+  }
+  .staff-overview {
+    @apply grid gap-4 rounded-lg border border-border bg-surface p-4 sm:p-5;
+  }
+  .staff-totals {
+    @apply grid gap-3 border-t border-border pt-4 sm:grid-cols-2;
+  }
+  .staff-totals > div {
+    @apply flex flex-wrap items-center justify-between gap-2 text-small text-muted sm:pe-4;
+  }
+  .staff-totals dd,
+  .staff-queues strong {
+    @apply text-card font-bold text-dark-teal tabular-nums;
+  }
+  .staff-queues {
+    @apply grid gap-2 lg:grid-cols-3;
+  }
+  .staff-queues a {
+    @apply flex min-h-14 items-center gap-3 rounded-md bg-light-teal px-4 py-2 font-semibold text-dark-teal hover:bg-selected;
+  }
+  .staff-queues strong {
+    @apply ms-auto;
+  }
   .admin-stack {
     @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:gap-5;
   }
@@ -117,7 +165,10 @@
   .admin-quick-link small {
     @apply block text-caption text-muted;
   }
-  .admin-quick-link > svg {
+  .admin-quick-link > svg:first-child {
+    @apply ms-0 shrink-0 text-interactive;
+  }
+  .admin-quick-link > svg:last-child {
     @apply ms-auto shrink-0 text-muted;
   }
   .admin-recent .admin-section-heading {
@@ -148,6 +199,36 @@
   .admin-notification-list p,
   .admin-notification-list time {
     @apply text-small text-muted;
+  }
+  .admin-invitation-list {
+    @apply grid min-w-0 gap-3;
+  }
+  .admin-invitation-row {
+    @apply grid min-w-0 gap-3 rounded-md border border-border bg-surface p-3 sm:p-4;
+  }
+  .admin-invitation-identity {
+    @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1;
+  }
+  .admin-invitation-identity strong {
+    @apply break-words;
+  }
+  .admin-invitation-dates {
+    @apply grid min-w-0 gap-2 sm:grid-cols-2 sm:gap-4;
+  }
+  .admin-invitation-dates dt {
+    @apply text-caption font-semibold text-muted;
+  }
+  .admin-invitation-dates dd {
+    @apply text-small tabular-nums;
+  }
+  .admin-invitation-actions {
+    @apply items-center;
+  }
+  .admin-invitation-link {
+    @apply min-w-0 rounded-md border border-interactive bg-light-teal p-3 text-dark-teal sm:p-4;
+  }
+  .admin-invitation-link input {
+    @apply bg-surface;
   }
   .admin-report-totals {
     @apply grid gap-3 md:grid-cols-3;

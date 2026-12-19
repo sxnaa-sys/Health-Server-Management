@@ -1,6 +1,8 @@
 import {
-  registrationPasswordPolicy,
+  accountPasswordPolicy,
+  passwordChecks,
   registrationLegalVersions,
+  ROLES,
 } from '@manito/shared';
 import { z } from 'zod';
 import {
@@ -18,9 +20,8 @@ const name = z
       /^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u.test(value.replace(/^ +| +$/g, '')),
     'name',
   );
-export const passwordPolicy = registrationPasswordPolicy;
+export const passwordPolicy = accountPasswordPolicy;
 export const acknowledgments = registrationLegalVersions;
-export const passwordLength = (value) => [...value].length;
 
 export function parseIdentifier(value) {
   const trimmed = value.trim();
@@ -50,19 +51,25 @@ const identifier = required.refine(
   (value) => Boolean(parseIdentifier(value)),
   'identifier',
 );
-const password = z
-  .string()
-  .refine((value) => passwordLength(value) >= passwordPolicy.min, 'passwordMin')
-  .refine(
-    (value) => passwordLength(value) <= passwordPolicy.max,
-    'passwordMax',
-  );
-const matchingPassword = z
-  .object({ password, confirmation: z.string().min(1, 'required') })
-  .refine((values) => values.password === values.confirmation, {
-    path: ['confirmation'],
-    message: 'mismatch',
+function matchingPassword(role) {
+  const password = z.string().superRefine((value, context) => {
+    for (const [message, valid] of Object.entries(
+      passwordChecks(value, role),
+    )) {
+      if (!valid) context.addIssue({ code: 'custom', message });
+    }
   });
+  return z
+    .object({ password, confirmation: z.string().min(1, 'required') })
+    .refine((values) => values.password === values.confirmation, {
+      path: ['confirmation'],
+      message: 'mismatch',
+    });
+}
+const patientOrDoctorPassword = matchingPassword();
+const administratorPassword = matchingPassword(ROLES.ADMIN);
+export const passwordChangeSchema = (role) =>
+  role === ROLES.ADMIN ? administratorPassword : patientOrDoctorPassword;
 const contact = z.object({
   phone: required.refine(
     (value) => Boolean(normalizePhilippineMobile(value)),
@@ -104,38 +111,118 @@ function person(prefix, adult) {
   );
 }
 
-export function addressOptions(places, province, municipality) {
-  const cities = places.find(({ id }) => id === province)?.cities ?? [];
-  const barangays =
-    cities.find(({ id }) => id === municipality)?.barangays ?? [];
-  return { cities, barangays };
+export function addressOptions(catalog, region, province, municipality) {
+  if (Array.isArray(catalog)) {
+    const cities = catalog.find(({ id }) => id === province)?.cities ?? [];
+    return {
+      regions: [],
+      provinces: catalog,
+      cities,
+      barangays: cities.find(({ id }) => id === municipality)?.barangays ?? [],
+      provinceOptional: false,
+    };
+  }
+  const selectedRegion = catalog?.regions?.find(
+    (entry) => entry.code === region,
+  );
+  const provinces = selectedRegion?.provinces ?? [];
+  const independent = [
+    ...(selectedRegion?.localities ?? []),
+    ...(selectedRegion?.specialAreas ?? []).flatMap((area) => area.localities),
+  ];
+  const cities = province
+    ? (provinces.find((entry) => entry.code === province)?.localities ?? [])
+    : independent;
+  const locality = cities.find((entry) => entry.code === municipality);
+  const barangays = locality
+    ? [
+        ...locality.barangays,
+        ...locality.submunicipalities.flatMap((group) =>
+          group.barangays.map((barangay) => ({
+            ...barangay,
+            submunicipality: group.name,
+          })),
+        ),
+      ]
+    : [];
+  return {
+    regions: catalog?.regions ?? [],
+    provinces,
+    cities,
+    barangays,
+    provinceOptional: independent.length > 0,
+  };
+}
+export function addressLocalities(catalog, region, province) {
+  return addressOptions(catalog, region, province, '').cities;
 }
 export function updateAddress(draft, prefix, level, value) {
   const next = { ...draft, [prefix + level]: value };
+  if (level === 'region') {
+    next[prefix + 'province'] = '';
+    next[prefix + 'municipality'] = '';
+    next[prefix + 'barangay'] = '';
+  }
   if (level === 'province') next[prefix + 'municipality'] = '';
-  if (level === 'province' || level === 'municipality')
+  if (level === 'province' || level === 'municipality' || level === 'region')
     next[prefix + 'barangay'] = '';
   return next;
 }
 
-function address(prefix, values, places) {
-  const { cities, barangays } = addressOptions(
-    places,
-    values[prefix + 'province'],
-    values[prefix + 'municipality'],
-  );
+function address(prefix, values, catalog) {
+  if (Array.isArray(catalog)) {
+    const { cities, barangays } = addressOptions(
+      catalog,
+      '',
+      values[prefix + 'province'],
+      values[prefix + 'municipality'],
+    );
+    return Object.fromEntries(
+      Object.entries({
+        province: catalog,
+        municipality: cities,
+        barangay: barangays,
+      }).map(([key, choices]) => [
+        prefix + key,
+        required.refine(
+          (value) => choices.some(({ id }) => id === value),
+          'required',
+        ),
+      ]),
+    );
+  }
+  const { regions, provinces, cities, barangays, provinceOptional } =
+    addressOptions(
+      catalog,
+      values[prefix + 'region'],
+      values[prefix + 'province'],
+      values[prefix + 'municipality'],
+    );
+  const idOf = (place) => place.code ?? place.id;
+  const rules = {
+    region: required.refine(
+      (value) => regions.some((entry) => idOf(entry) === value),
+      'required',
+    ),
+    municipality: required.refine(
+      (value) => cities.some((entry) => idOf(entry) === value),
+      'required',
+    ),
+    barangay: required.refine(
+      (value) => barangays.some((entry) => idOf(entry) === value),
+      'required',
+    ),
+  };
+  if (provinces.length || !provinceOptional)
+    rules.province =
+      provinceOptional && !values[prefix + 'province']
+        ? z.string()
+        : required.refine(
+            (value) => provinces.some((entry) => idOf(entry) === value),
+            'required',
+          );
   return Object.fromEntries(
-    Object.entries({
-      province: places,
-      municipality: cities,
-      barangay: barangays,
-    }).map(([key, choices]) => [
-      prefix + key,
-      required.refine(
-        (value) => choices.some(({ id }) => id === value),
-        'required',
-      ),
-    ]),
+    Object.entries(rules).map(([key, schema]) => [prefix + key, schema]),
   );
 }
 const acknowledged = z.boolean().refine(Boolean, 'required');
@@ -168,7 +255,7 @@ export function registrationErrors(step, values, guardian, places) {
         ...address('home', values, places),
         ...(guardian && !values.shared ? address('child', values, places) : {}),
       }),
-    () => matchingPassword,
+    () => patientOrDoctorPassword,
     () =>
       z.object({
         privacy: acknowledged,
@@ -192,7 +279,7 @@ export const credentialSchemas = {
     password: z.string().min(1, 'required'),
   }),
   recovery: z.object({ identifier }),
-  reset: matchingPassword,
+  reset: patientOrDoctorPassword,
 };
 export function maskContact({ channel, value }) {
   if (channel === 'sms') return `${value.slice(0, 6)} ••• ${value.slice(-4)}`;

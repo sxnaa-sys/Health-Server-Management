@@ -93,7 +93,7 @@ const actor = (row) => ({
     mfaVerified: row.role !== 'PATIENT',
   },
 });
-const password = 'Synthetic appointments browser passphrase';
+const password = 'Booking8';
 const privateNote = 'ONLY_SYNTHETIC_RESTRICTED';
 const path = '/api/auth/patient/appointments';
 await mongoose.connect(uri, {

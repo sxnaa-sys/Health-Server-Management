@@ -52,6 +52,7 @@ export function administrativeProjection(profile) {
     mobileNumber,
     email,
     address: address && {
+      region: address.region,
       province: address.province,
       municipality: address.municipality,
       barangay: address.barangay,
@@ -90,7 +91,8 @@ export async function findPossibleDuplicates(principal, data, session) {
     localityMatches:
       input.address.barangay === row.address?.barangay &&
       input.address.municipality === row.address?.municipality &&
-      input.address.province === row.address?.province,
+      input.address.province === row.address?.province &&
+      input.address.region === row.address?.region,
   }));
 }
 

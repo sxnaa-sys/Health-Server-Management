@@ -3,8 +3,10 @@ export function Select({
   label,
   options,
   defaultValue,
+  value,
   empty,
   required,
+  disabled,
   onChange,
 }) {
   return (
@@ -13,8 +15,10 @@ export function Select({
       <select
         className="mh-control"
         name={name}
-        defaultValue={defaultValue ?? ''}
+        value={value}
+        defaultValue={value === undefined ? (defaultValue ?? '') : undefined}
         required={required}
+        disabled={disabled}
         onChange={onChange}
       >
         {empty && <option value="">{empty}</option>}

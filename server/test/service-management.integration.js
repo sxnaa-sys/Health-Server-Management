@@ -58,7 +58,7 @@ const env = parseEnv({
 });
 const base = '/admin/services';
 const taxonomy = '/admin/service-categories';
-const password = 'Synthetic administrator test passphrase';
+const password = 'Service8';
 const marker = 'SYNTHETIC-LICENSE-TEST';
 await mongoose.connect(uri, {
   dbName,
@@ -345,10 +345,19 @@ try {
     409,
   );
 
-  const specialty = data(
+  data(
     await write('/admin/specialties', {
       code: 'FIXTURE_PRIMARY',
       name: 'Synthetic specialty',
+    }),
+  );
+  const specialtyEntry = data(await read('/admin/specialties')).rows.find(
+    ({ code }) => code === 'FIXTURE_PRIMARY',
+  );
+  data(
+    await write('/admin/specialties/' + specialtyEntry._id, {
+      version: specialtyEntry.version,
+      details: { status: 'ACTIVE' },
     }),
   );
   const doctorContext = {
@@ -363,8 +372,7 @@ try {
   const profile = {
     displayName: 'Synthetic Provider',
     professionalTitle: 'Synthetic title',
-    primarySpecialtyId:
-      specialty._id ?? data(await read('/admin/specialties')).rows[0]._id,
+    primarySpecialtyId: specialtyEntry._id,
     licenseNumber: marker,
   };
   assert.equal(

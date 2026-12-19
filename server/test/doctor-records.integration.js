@@ -52,7 +52,7 @@ const env = parseEnv({
   STAFF_RECOVERY_KEY: key(),
   STAFF_INVITATION_KEY: key(),
 });
-const password = 'synthetic clinical suite passphrase';
+const password = 'Records8';
 const root = '/api/auth';
 const directory = '/doctor/patients';
 const connect = await mongoose.connect(env.MONGODB_URI, {
@@ -93,8 +93,8 @@ try {
     const response = await agent[method](root + path)
       .set('Origin', env.CLIENT_URL)
       .set('X-CSRF-Token', csrf.get(agent))
-      .send(body)
-      .expect(status);
+      .send(body);
+    assert.equal(response.status, status, JSON.stringify(response.body));
     if (
       [
         '/login',
@@ -126,7 +126,6 @@ try {
         username,
         firstName: 'Synthetic',
         lastName: username.replace('.', ' '),
-        currentPassword: password,
       },
       200,
     );
@@ -176,9 +175,10 @@ try {
       privacyVersion: registrationLegalVersions.privacy,
       termsVersion: registrationLegalVersions.terms,
       address: {
-        province: 'fixture-province-a',
-        municipality: 'fixture-town-a',
-        barangay: 'fixture-village-a',
+        region: '0500000000',
+        province: '0500500000',
+        municipality: '0500511000',
+        barangay: '0500511001',
       },
     },
     201,

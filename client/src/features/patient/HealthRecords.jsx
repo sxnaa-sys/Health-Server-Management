@@ -65,32 +65,37 @@ export function useHealthData(url, revision = 0, { retainData = false } = {}) {
     });
   useEffect(() => {
     if (!url) return;
-    let active = true,
-      sequence = 0;
-    function load() {
-      const turn = ++sequence;
-      patientAdminRead(url).then(
-        (data) => {
-          if (active && turn === sequence) setState({ url, revision, data });
-        },
-        (error) => {
-          if (active && turn === sequence) {
-            setState({ url, revision, error });
-            if (error.status === 401) refresh?.(true);
-          }
-        },
-      );
+    let active = true;
+    let controller;
+    let timer;
+    async function load() {
+      if (controller || !active) return;
+      clearTimeout(timer);
+      controller = new AbortController();
+      try {
+        const data = await patientAdminRead(url, controller.signal);
+        if (active) setState({ url, revision, data });
+      } catch (error) {
+        if (active) {
+          setState({ url, revision, error });
+          if (error.status === 401) void refresh?.(true);
+        }
+      } finally {
+        controller = undefined;
+        if (active && !document.hidden) timer = setTimeout(load, 15000);
+      }
     }
-    load();
+    void load();
     const focus = () => {
-      if (!document.hidden) load();
+      clearTimeout(timer);
+      if (!document.hidden) void load();
     };
-    const timer = setInterval(focus, 15000);
     window.addEventListener('focus', focus);
     document.addEventListener('visibilitychange', focus);
     return () => {
       active = false;
-      clearInterval(timer);
+      controller?.abort();
+      clearTimeout(timer);
       window.removeEventListener('focus', focus);
       document.removeEventListener('visibilitychange', focus);
     };
@@ -105,6 +110,7 @@ export function HealthResult({ state, children }) {
 }
 export function HealthPager({ page, setPage, hasNext }) {
   const { t } = useHealthCopy();
+  if (page <= 1 && !hasNext) return null;
   return (
     <nav className="mh-inline" aria-label={t('patientDirectory.pagination')}>
       <Button
@@ -253,9 +259,10 @@ function Personal({ url }) {
               if (key === 'address' && row.address)
                 value = [
                   row.address.details,
-                  row.address.barangay,
-                  row.address.municipality,
-                  row.address.province,
+                  row.addressLabels?.barangay ?? row.address.barangay,
+                  row.addressLabels?.municipality ?? row.address.municipality,
+                  row.addressLabels?.province ?? row.address.province,
+                  row.addressLabels?.region ?? row.address.region,
                 ]
                   .filter(Boolean)
                   .join(', ');
@@ -644,7 +651,7 @@ export function useRecordsProfile(initialId) {
   return { state, profile, select };
 }
 export function HealthRecords({ route, selection, summaryQuery }) {
-  const { copy } = useHealthCopy();
+  const { copy, t } = useHealthCopy();
   const navigate = useNavigate();
   const { state, profile, select } = selection;
   const [, section, id, extra] = route.split('/');
@@ -695,13 +702,14 @@ export function HealthRecords({ route, selection, summaryQuery }) {
                 description={[
                   data.profile.patientId,
                   copy(data.profile.kind),
-                  data.profile.relationship && copy(data.profile.relationship),
+                  data.profile.relationship &&
+                    t('guardianAccess.relation.' + data.profile.relationship),
                   data.profile.archived && copy('archived'),
                 ]
                   .filter(Boolean)
                   .join(' · ')}
               />
-              <nav className="mh-inline" aria-label={copy('title')}>
+              <nav className="patient-record-tabs" aria-label={copy('title')}>
                 <Link
                   className="underline"
                   to={healthRoot}

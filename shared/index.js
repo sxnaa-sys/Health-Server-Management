@@ -9,6 +9,11 @@ export const API_PATHS = Object.freeze({
   ready: '/api/ready',
 });
 
+export {
+  catalogServiceCategorySuggestions,
+  catalogSpecialtySuggestions,
+} from './catalog-suggestions.js';
+
 export const appointmentStatuses = Object.freeze([
   'pending',
   'approved',
@@ -21,7 +26,18 @@ export const appointmentStatuses = Object.freeze([
 
 export { normalizePhilippineMobile } from './phone.js';
 
-export const registrationPasswordPolicy = Object.freeze({ min: 15, max: 128 });
+export const accountPasswordPolicy = Object.freeze({ min: 8, max: 128 });
+
+export function passwordChecks(value, role) {
+  const length = Array.from(value).length;
+  return {
+    passwordMin: length >= accountPasswordPolicy.min,
+    passwordMax: length <= accountPasswordPolicy.max,
+    passwordLetter: /\p{L}/u.test(value),
+    passwordNumber: /\p{Nd}/u.test(value),
+    passwordUppercase: role === ROLES.ADMIN || /\p{Lu}/u.test(value),
+  };
+}
 export const registrationLegalVersions = Object.freeze({
   privacy: 'capstone-draft-1',
   terms: 'capstone-draft-1',

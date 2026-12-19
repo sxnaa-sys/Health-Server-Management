@@ -15,7 +15,7 @@ import { Alert } from '../../components/feedback/Feedback.jsx';
 import { registrationErrors, updateAddress } from './validation.js';
 
 const steps = ['personal', 'contact', 'security', 'review', 'verification'];
-function initialValues() {
+function initialValues(useManitoDefault = false) {
   return {
     ...Object.fromEntries(
       ['patient', 'guardian'].flatMap((prefix) =>
@@ -27,10 +27,16 @@ function initialValues() {
     ),
     ...Object.fromEntries(
       ['home', 'child'].flatMap((prefix) =>
-        ['province', 'municipality', 'barangay', 'detail'].map((key) => [
-          prefix + key,
-          '',
-        ]),
+        ['region', 'province', 'municipality', 'barangay', 'detail'].map(
+          (key) => [
+            prefix + key,
+            (useManitoDefault && {
+              region: '0500000000',
+              province: '0500500000',
+              municipality: '0500511000',
+            })[key] ?? '',
+          ],
+        ),
       ),
     ),
     relationship: '',
@@ -73,17 +79,18 @@ export function Registration() {
   const running = useRef(false);
   const submission = useRef(null);
   const [step, setStep] = useState(-1);
-  const [values, setValues] = useState(initialValues);
+  const [values, setValues] = useState(() => initialValues(!preview));
   const [dirty, setDirty] = useState(false);
   const [editing, setEditing] = useState(false);
   const stepHeading = useRef(null);
   const guardian = false;
   const places = (preview ? demo?.places : backend?.catalog) ?? [];
+  const hasCatalog = Array.isArray(places)
+    ? places.length > 0
+    : Boolean(places.regions?.length);
   const enabled = preview
     ? Boolean(demo)
-    : Boolean(
-        backend?.csrfToken && places.length && backend.status === 'EMPTY',
-      );
+    : Boolean(backend?.csrfToken && hasCatalog && backend.status === 'EMPTY');
   const errors =
     step >= 0 ? registrationErrors(step, values, guardian, places) : {};
   const feedback = useFieldFeedback(errors);
@@ -115,7 +122,13 @@ export function Registration() {
     setValues((current) => {
       const next = { ...current, [key]: value };
       if (key === 'shared' && value)
-        for (const part of ['province', 'municipality', 'barangay', 'detail'])
+        for (const part of [
+          'region',
+          'province',
+          'municipality',
+          'barangay',
+          'detail',
+        ])
           next['child' + part] = '';
       return next;
     });
@@ -127,7 +140,7 @@ export function Registration() {
   function chooseAgain() {
     if (dirty && !window.confirm(t('auth.discard'))) return;
     setDirty(false);
-    setValues(initialValues());
+    setValues(initialValues(!preview));
     setEditing(false);
     go(-1);
   }
@@ -166,13 +179,13 @@ export function Registration() {
           '/register',
           registrationPayload(values, guardian, submission.current),
         );
-        setValues(initialValues());
+        setValues(initialValues(!preview));
         setDirty(false);
         navigate('/verify-account');
       } catch (error) {
         const resumed = await refreshRegistration().catch(() => null);
         if (resumed?.status === 'PENDING') {
-          setValues(initialValues());
+          setValues(initialValues(!preview));
           setDirty(false);
           navigate('/verify-account');
         } else setServerError(error.message);
@@ -189,7 +202,7 @@ export function Registration() {
         value: normalizePhilippineMobile(values.phone),
       }),
     });
-    setValues(initialValues());
+    setValues(initialValues(!preview));
     setDirty(false);
     navigate('/verify-account');
   }

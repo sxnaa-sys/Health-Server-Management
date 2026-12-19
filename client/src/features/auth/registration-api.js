@@ -45,7 +45,10 @@ export function registrationPayload(values, guardian, submissionId) {
     ...(values[prefix + 'suffix'] && { suffix: values[prefix + 'suffix'] }),
   });
   const address = (prefix) => ({
-    province: values[prefix + 'province'],
+    region: values[prefix + 'region'],
+    ...(values[prefix + 'province'] && {
+      province: values[prefix + 'province'],
+    }),
     municipality: values[prefix + 'municipality'],
     barangay: values[prefix + 'barangay'],
     ...(values[prefix + 'detail'].trim() && {

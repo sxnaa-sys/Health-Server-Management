@@ -78,8 +78,8 @@ node scripts/check-catalog-indexes.mjs --dry-run
 For an explicitly approved synthetic application target, load the existing staff-local configuration, review the target and both plans, and apply additive index creation only after verifying the database name and isolation. The script refuses mismatched targets, a disabled isolation gate, conflicting indexes, and duplicate findings. Rerun the dry-run and verify both readiness results after an approved installation.
 
 ```bash
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --dry-run'
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --apply manito_health_registration_dev'
+# Historical isolated-pilot command retired. Use MANITO_TEST_MONGO_PORT=27563 npm run test:integration for current test coverage.
+# Historical database/index installation command retired; do not run against current Atlas configuration.
 ```
 
 The automated run used a dedicated loopback replica set on port 27554 and randomly named test databases. The separate port kept this replica set independent of the earlier 27551 test configuration. Chromium uses the repository’s loopback server on port 27347. The scheduling tests generate Doctor accounts and MFA, service assignments, dates and hours, and restricted notes from synthetic fixtures.
@@ -93,7 +93,7 @@ In a second terminal, initialize the isolated replica set. For interactive revie
 
 ```bash
 mongosh --norc --host 127.0.0.1 --port 27554 --eval 'rs.initiate({_id:"manitoTest",members:[{_id:0,host:"127.0.0.1:27554"}]})'
-bash -c 'set -a; source server/.env.staff-local && npm run dev:server'
+# Historical staff-local startup command retired. Current local app startup is npm run dev.
 PORT=5000 npm run dev -w client -- --port 5174 --strictPort
 ```
 

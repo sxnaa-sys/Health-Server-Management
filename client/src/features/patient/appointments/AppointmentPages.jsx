@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
+import { CalendarDays, RefreshCw } from 'lucide-react';
 import { Button } from '../../../components/Button.jsx';
-import { Card } from '../../../components/Card.jsx';
+import { Card, SectionCard } from '../../../components/Card.jsx';
+import { EmptyState } from '../../../components/feedback/Feedback.jsx';
 import { Dialog } from '../../../components/overlays/Overlays.jsx';
 import { url } from '../../service-access/Shared.jsx';
 import { appointmentWrite } from '../../auth/login-api.js';
@@ -82,99 +84,151 @@ function AppointmentList({ profile, context, pageRoot }) {
   useContextError(state.error, context.refresh);
   const reload = () => setRefresh((value) => value + 1);
   return (
-    <div className="mh-stack">
-      <div className="mh-inline">
-        {can(profile, 'REQUEST_APPOINTMENT') && (
-          <AppointmentLink to={pageRoot + '/new'} primary>
-            {copy('book')}
-          </AppointmentLink>
-        )}
-        {canView && <Button onClick={reload}>{copy('refresh')}</Button>}
-      </div>
-      {profile && <p>{copy('viewing', { name: profile.displayName })}</p>}
+    <div className="mh-stack patient-appointments-page">
+      <header className="patient-appointments-header">
+        <p className="text-small text-muted">
+          {copy('appointmentsDescription')}
+        </p>
+        <div className="mh-inline patient-appointments-actions">
+          {can(profile, 'REQUEST_APPOINTMENT') && (
+            <AppointmentLink to={pageRoot + '/new'} primary>
+              {copy('book')}
+            </AppointmentLink>
+          )}
+          {canView && (
+            <Button
+              leadingIcon={<RefreshCw size={16} aria-hidden="true" />}
+              onClick={reload}
+            >
+              {copy('refresh')}
+            </Button>
+          )}
+        </div>
+      </header>
+      {profile && (
+        <p className="patient-appointments-context" role="status">
+          {copy('viewing', { name: profile.displayName })}
+        </p>
+      )}
       {!canView ? (
         <p role="status">{copy('chooseViewProfile')}</p>
       ) : (
         <>
-          <div className="booking-filters mh-inline">
-            <label>
-              {copy('group')}
-              <select
-                className="mh-control"
-                value={group}
-                onChange={(event) => {
-                  setGroup(event.target.value);
-                  setStatus('');
-                  setPage(1);
-                }}
-              >
-                <option value="active">{copy('active')}</option>
-                <option value="history">{copy('history')}</option>
-              </select>
-            </label>
-            <label>
-              {copy('filterStatus')}
-              <select
-                className="mh-control"
-                value={status}
-                onChange={(event) => {
-                  setStatus(event.target.value);
-                  setPage(1);
-                }}
-              >
-                <option value="">{copy('allStatuses')}</option>
-                {statuses[group].map((value) => (
-                  <option key={value} value={value}>
-                    {copy('status.' + value)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <DataState state={state} reload={reload}>
-            {(data) => (
-              <>
-                {!data.rows.length ? (
-                  <p role="status">{copy('emptyList')}</p>
-                ) : (
-                  <ul className="grid gap-3 lg:grid-cols-2">
-                    {data.rows.map((row) => (
-                      <li
-                        key={row.appointmentId}
-                        className="panel mh-stack p-4 min-w-0"
-                      >
-                        <AppointmentSummary row={row} />
-                        <div>
-                          <AppointmentLink
-                            to={pageRoot + '/' + row.appointmentId}
-                          >
-                            {copy('details')}{' '}
-                            <span className="sr-only">{row.appointmentId}</span>
-                          </AppointmentLink>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="mh-inline">
-                  <Button
-                    disabled={data.page === 1}
-                    onClick={() => setPage(page - 1)}
-                  >
-                    {copy('previous')}
-                  </Button>
-                  <span>{copy('page', { page: data.page })}</span>
-                  <Button
-                    disabled={!data.hasNext}
-                    onClick={() => setPage(page + 1)}
-                  >
-                    {copy('next')}
-                  </Button>
+          <SectionCard
+            className="patient-appointments-section"
+            title={copy('filtersTitle')}
+            description={copy('filtersDescription')}
+          >
+            <div className="booking-filters patient-appointments-filters">
+              <label className="patient-filter">
+                {copy('group')}
+                <select
+                  className="mh-control mh-select"
+                  value={group}
+                  onChange={(event) => {
+                    setGroup(event.target.value);
+                    setStatus('');
+                    setPage(1);
+                  }}
+                >
+                  <option value="active">{copy('active')}</option>
+                  <option value="history">{copy('history')}</option>
+                </select>
+              </label>
+              <label className="patient-filter">
+                {copy('filterStatus')}
+                <select
+                  className="mh-control mh-select"
+                  value={status}
+                  onChange={(event) => {
+                    setStatus(event.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">{copy('allStatuses')}</option>
+                  {statuses[group].map((value) => (
+                    <option key={value} value={value}>
+                      {copy('status.' + value)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <DataState state={state} reload={reload}>
+              {(data) => (
+                <div className="patient-appointments-results">
+                  <div className="patient-appointments-results-heading">
+                    <h2 className="text-card font-bold">
+                      {copy('resultsTitle')}
+                    </h2>
+                  </div>
+                  {!data.rows.length ? (
+                    <EmptyState
+                      icon={CalendarDays}
+                      title={copy(
+                        status
+                          ? 'emptyFilteredTitle'
+                          : group === 'active'
+                            ? 'emptyActiveTitle'
+                            : 'emptyHistoryTitle',
+                      )}
+                      description={copy(
+                        status
+                          ? 'emptyFilteredDescription'
+                          : group === 'active'
+                            ? 'emptyActiveDescription'
+                            : 'emptyHistoryDescription',
+                      )}
+                    />
+                  ) : (
+                    <ul className="patient-appointment-list">
+                      {data.rows.map((row) => (
+                        <li
+                          key={row.appointmentId}
+                          className="patient-appointment-card mh-stack"
+                        >
+                          <AppointmentSummary row={row} />
+                          <div>
+                            <AppointmentLink
+                              to={pageRoot + '/' + row.appointmentId}
+                            >
+                              {copy('details')}{' '}
+                              <span className="sr-only">
+                                {row.appointmentId}
+                              </span>
+                            </AppointmentLink>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {(data.page > 1 || data.hasNext) && (
+                    <nav
+                      className="patient-appointments-pagination"
+                      aria-label={copy('paginationLabel')}
+                    >
+                      {data.page > 1 && (
+                        <Button onClick={() => setPage(page - 1)}>
+                          {copy('previous')}
+                        </Button>
+                      )}
+                      <span aria-live="polite">
+                        {copy('page', { page: data.page })}
+                      </span>
+                      {data.hasNext && (
+                        <Button onClick={() => setPage(page + 1)}>
+                          {copy('next')}
+                        </Button>
+                      )}
+                    </nav>
+                  )}
+                  {data.capped && (
+                    <p className="text-small text-muted">{copy('listLimit')}</p>
+                  )}
                 </div>
-                {data.capped && <p>{copy('listLimit')}</p>}
-              </>
-            )}
-          </DataState>
+              )}
+            </DataState>
+          </SectionCard>
         </>
       )}
     </div>

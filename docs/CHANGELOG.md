@@ -1,5 +1,26 @@
 # Changelog
 
+## System-wide interface refinement correction
+
+- Restored visible shared borders, control surfaces, padding, and minimum heights after Tailwind's native form reset conflicted with the transparent `.mh-control` treatment.
+- Refined Doctor appointment directory, daily, weekly, unfinished, and detail views with grouped filters, selected navigation, bounded results, and explicit loading, empty, and retryable error states.
+- Corrected partial catalog edits so an omitted status preserves the current operational state. Added regression coverage for specialty/category edits and active-by-default fixture assumptions.
+- Expanded isolated browser screenshots and route workflow verification; see [Pre-Phase 9 UI/UX refinement](PRE_PHASE_9_UI_UX_REFINEMENT.md) for the coverage inventory and limits.
+
+## Authoritative reference data integration
+
+- Pinned the PSA 2026 Q3 PSGC hierarchy locally and replaced real registration and administration address choices with cascading code-based selections.
+- Added server-side parent-child validation, Manito defaults, historical address preservation, code-based reporting, and proposed reference catalog terms.
+- Simplified the Doctor directory specialty filter to one accessible dropdown and documented proposed inactive RHU service categories.
+- Active Atlas catalog initialization remains approval-gated; no new service offerings were activated.
+
+## Reference suggestions and reduced catalog entry
+
+- Added bilingual specialty and service-category suggestions with custom entry and automatic code fill in the existing Administrator workflows.
+- New specialties and service categories now default to `INACTIVE` in the interface and backend validation.
+- Kept catalog writes inside the existing Administrator authorization, MFA, validation, transaction, and audit paths. The standalone CLI apply operation remains disabled.
+- Reviewed source licensing, currency, and operational suitability; no external healthcare terminology or holiday records were copied into the application. See [Reference automation and manual-input reduction](REFERENCE_DATA_AUTOMATION.md).
+
 ## 0.1.0 · Phase 1 foundation
 
 - Established the private npm workspaces repository, shared roles and development commands.
@@ -317,3 +338,21 @@ Added final read and export authorization, explicit fail-closed handling of the 
 - Added a guarded inventory and additive operator procedure covering 95 repository index definitions, including the two publication-reference indexes declared outside the models.
 - Preserved the disposable loopback test environment and documented the connected rehearsal, recovery, and cutover gates.
 - Completed the Atlas cutover for the synthetic defense profile. Verified all 95 indexes and 15 connected workflows, including persistence after restart. Retired the old local application namespace after verifying a restorable private backup.
+- Set new, changed, and reset passwords to a minimum of eight characters with a letter and a number. Patient and Doctor passwords also require an uppercase letter. Existing credentials and MFA behavior are preserved.
+- Removed the appointment-intent banner from sign-in and moved sign-in errors beside the form. Clearing the password after a failed request also clears its field validation state.
+
+## Final local project cleanup
+
+- Standardized operational guidance on the single Atlas database `manito_health`, application user `manito_health_app`, `server/.env`, `server/.env.example`, and `npm run dev`.
+- Retired the redundant `dev:defense` startup alias. Preserved older phase reports as historical evidence and replaced removed staff-local command invocations with current isolated-test guidance.
+- Encrypted and verified a local recovery archive before removing obsolete `staff-local` and `phase41` MongoDB working copies. Preserved the reusable `authorized-manitoTest` infrastructure and browser verification logs.
+
+## Pre-Phase 9 UI/UX refinement checkpoint
+
+- Grouped Patient appointment actions, filters, results, and appointment cards into a consistent responsive layout with localized, context-specific empty states.
+- Removed pagination controls when no adjacent page exists and added a named pagination landmark when paging is available.
+- Reused shared card and feedback components; added an optional semantic icon override to the shared feedback state.
+- Corrected Doctor portal navigation labels for Consultation history and Correction requests in both languages.
+- Verified that the Patient appointment view has no horizontal overflow at 360, 390, 768, 1024, 1366, and 1920 pixels. Phase 9 remains gated.
+- Recorded UI review results and remaining catalog-integration blockers in [the Pre-Phase 9 UI/UX refinement report](PRE_PHASE_9_UI_UX_REFINEMENT.md).
+- Improved Doctor invitation management with safe metadata reload, recent-MFA requirements for link creation and bounded regeneration, atomic previous-token invalidation, localized status and date presentation, confirmations, and secret-free audit events. Details and verification are recorded in [the refinement report](PRE_PHASE_9_UI_UX_REFINEMENT.md) and [Doctor invitations](DOCTOR_INVITATIONS.md).

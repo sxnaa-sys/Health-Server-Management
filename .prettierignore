@@ -2,6 +2,7 @@ package-lock.json
 node_modules/
 dist/
 coverage/
+server/src/reference-data/psgc-*.json
 .env
 .env.*
 tmp/

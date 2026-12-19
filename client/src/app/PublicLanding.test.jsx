@@ -183,7 +183,7 @@ describe('public landing page', () => {
       }),
     );
     await screen.findByRole('heading', { name: 'Sign in' });
-    expect(screen.getByText(/Appointment intent/)).toBeVisible();
+    expect(screen.queryByText(/Appointment intent/)).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(request.mock.calls.map(([path]) => path)).toEqual(['/api/auth/me']);
   });

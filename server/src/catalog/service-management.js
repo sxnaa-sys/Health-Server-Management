@@ -31,7 +31,12 @@ import {
   setCatalogArchive,
   setPublication,
 } from './service.js';
-import { classification, code, serviceInput } from './validation.js';
+import {
+  classification,
+  classificationUpdate,
+  code,
+  serviceInput,
+} from './validation.js';
 
 const empty = z.strictObject({});
 const version = z.int().nonnegative();
@@ -268,7 +273,7 @@ export function mountServiceManagement(router, { authenticated, env }) {
     ({ ctx, id, body }) => saveCatalogEntry(ctx, category, body.details, id),
     {
       resource: true,
-      body: z.strictObject({ version, details: classification }),
+      body: z.strictObject({ version, details: classificationUpdate }),
     },
   );
   for (const [path, type] of [

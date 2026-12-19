@@ -62,8 +62,8 @@ Audit events reuse audit_logs and include event, UTC time, actor and role, resou
 Phase 5.1 adds no startup seeding, account backfill or clinical migration. Install indexes before introducing catalog write entry points. Use an existing synthetic loopback pilot configuration from the [authentication test guide](AUTHENTICATION_TEST_GUIDE.md). Run inspection first, review conflicts, then explicitly apply the additive index plan. The apply command is gated to the existing isolated simulated development configuration and requires the exact database name.
 
 ```sh
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --dry-run'
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --apply manito_health_registration_dev'
+# Historical isolated-pilot command retired. Use MANITO_TEST_MONGO_PORT=27563 npm run test:integration for current test coverage.
+# Historical database/index installation command retired; do not run against current Atlas configuration.
 ```
 
 Index creation is additive and can be rerun. Conflicts stop the operation without rewriting documents or dropping indexes. The catalog services are independent of registration startup. For rollback, keep the additive indexes and data while disabling any future catalog caller. Existing accounts and clinical references remain usable without the catalog.
@@ -73,7 +73,7 @@ Index creation is additive and can be rerun. Conflicts stop the operation withou
 Start the synthetic local pilot with the development API on port 5000 and the client origin set for port 5174 in the pilot configuration.
 
 ```sh
-bash -c 'set -a; source server/.env.staff-local && npm run dev:server'
+# Historical staff-local startup command retired. Current local app startup is npm run dev.
 PORT=5000 npm run dev -w client -- --port 5174 --strictPort
 ```
 
@@ -101,6 +101,8 @@ RHU confirmation is required for license review, duplicate license namespaces, p
 ## Completion and file inventory
 
 The synthetic foundation passed 175 workspace tests across 19 files, nine isolated MongoDB integration suites and the Chromium regression workflows for Administrator, Doctor, Patient and guardian. The final runs had zero failures or skipped tests. Lint, formatting, whitespace checks, production build and preview isolation passed. The build repeated the Phase 4.6 Zod annotation and chunk-size warnings. No separate type-check command exists. The catalog index functions were verified against the isolated replica set. The operator index command remains for an approved target.
+
+The separate [reference-data initialization](ADDRESS_DATA.md#rhu-reference-catalog-preview) prepares General Practice as the proposed initial active specialty and keeps other proposed specialties and all proposed service categories inactive. It does not verify credentials, activate service offerings, or replace the existing specialty catalog. No records are written to Atlas without explicit approval.
 
 | Change                                              | Files                                                                                                                |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |

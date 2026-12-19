@@ -58,9 +58,13 @@ export const administrativeInput = z.strictObject({
   mobileNumber: mobile.optional(),
   email: email.optional(),
   address: z.strictObject({
-    province: z.string().trim().min(1).max(100),
-    municipality: z.string().trim().min(1).max(100),
-    barangay: z.string().trim().min(1).max(100),
+    region: z.string().regex(/^\d{10}$/),
+    province: z
+      .string()
+      .regex(/^\d{10}$/)
+      .optional(),
+    municipality: z.string().regex(/^\d{10}$/),
+    barangay: z.string().regex(/^\d{10}$/),
     details: z.string().trim().max(180).optional(),
   }),
 });

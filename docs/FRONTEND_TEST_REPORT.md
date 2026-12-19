@@ -17,4 +17,4 @@ The Firefox system console collector returned no localhost-source browser errors
 
 ## Visual evidence
 
-The audit uses [baseline mobile Administrator dashboard](screenshots/phase-2-8-baseline-admin-mobile.png) and [final mobile Administrator dashboard](screenshots/phase-2-8-final-admin-mobile.png), plus [public mobile](screenshots/phase-2-8-final-public-mobile.png), [Doctor schedule](screenshots/phase-2-8-final-doctor-schedule-desktop.png), and [Patient booking review](screenshots/phase-2-8-final-booking-review.png). All Phase 2.8 image names begin with `phase-2-8-` in [docs/screenshots](screenshots/).
+Supporting Phase 2.8 browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.

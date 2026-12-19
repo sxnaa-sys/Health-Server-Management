@@ -13,7 +13,7 @@ import {
   demographicIds,
   demographicPlan,
   evaluateDemographicPartition,
-  syntheticPlaces,
+  geographicCatalog,
 } from '../src/reporting/patient-reports.js';
 import { metricPipeline } from '../src/reporting/service.js';
 import { shiftDay } from '../src/scheduling/rules.js';
@@ -21,27 +21,16 @@ import { browserOrigin, withRecordBrowser } from './records.browser.js';
 
 const root = '/admin/reporting/patients';
 const requestPath = '/api/auth' + root;
-const location = (province, municipality, barangay) => ({
+const location = (region, province, municipality, barangay) => ({
+  region,
   province,
   municipality,
   barangay,
   details: 'SYNTHETIC_PRIVATE_ADDRESS',
 });
-const townA = location(
-  'fixture-province-a',
-  'fixture-town-a',
-  'fixture-village-a',
-);
-const townB = location(
-  'fixture-province-a',
-  'fixture-town-b',
-  'fixture-village-b',
-);
-const city = location(
-  'fixture-independent',
-  'fixture-city',
-  'fixture-village-c',
-);
+const townA = location('0500000000', '0500500000', '0500511000', '0500511001');
+const townB = location('0500000000', '0500500000', '0500505000', '0500505001');
+const city = location('1300000000', undefined, '1380600000', '1380601001');
 const invalid = { ...townA, barangay: townB.barangay };
 const firstOf = (date) => date.slice(0, 7) + '-01';
 const closedMonth = (day) => {
@@ -66,15 +55,15 @@ const expected = {
   },
   patient_demographic_distribution: { female: 3, male: 1, unknown: 5 },
   patient_municipality_distribution: {
-    'fixture-town-a': 2,
-    'fixture-town-b': 1,
-    'fixture-city': 2,
+    '0500511000': 2,
+    '0500505000': 1,
+    1380600000: 2,
     unknown: 4,
   },
   patient_barangay_distribution: {
-    'fixture-village-a': 2,
-    'fixture-village-b': 1,
-    'fixture-village-c': 2,
+    '0500511001': 2,
+    '0500505001': 1,
+    1380601001: 2,
     unknown: 4,
   },
   patient_dependency_distribution: { dependent: 3, independent: 4, unknown: 2 },
@@ -225,9 +214,16 @@ export async function exercisePatientReporting(f) {
     metricPipeline(creation, scope, 'month'),
     creation.model,
   );
-  const places = await syntheticPlaces();
+  const places = await geographicCatalog();
   for (const id of demographicIds) {
     const plan = demographicPlan(id, '2026-12-15', places, 100);
+    if (!plan) {
+      assert(
+        id === 'patient_municipality_distribution' ||
+          id === 'patient_barangay_distribution',
+      );
+      continue;
+    }
     const rows = await PatientProfile.aggregate(plan.pipeline).option(options);
     await checkPlan(id, plan.pipeline);
     if (id === 'patient_demographic_data_quality') {
@@ -240,8 +236,8 @@ export async function exercisePatientReporting(f) {
         sex_missing: 2,
         sex_unknown: 2,
         sex_unrecognized: 1,
-        geography_missing: 3,
-        geography_inconsistent: 1,
+        geography_missing: 5,
+        geography_inconsistent: 2,
         dependency_unknown: 2,
       });
     } else {

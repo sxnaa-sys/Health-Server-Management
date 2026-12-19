@@ -1,6 +1,15 @@
 @reference "../../styles/global.css";
 
 @layer components {
+  .patient-record-tabs {
+    @apply grid grid-cols-2 gap-1 rounded-lg border border-border bg-surface p-1 sm:flex sm:flex-wrap;
+  }
+  .patient-record-tabs a {
+    @apply flex min-h-11 items-center rounded-md px-3 py-2 text-small font-semibold text-muted no-underline hover:bg-light-teal hover:text-dark-teal;
+  }
+  .patient-record-tabs a[aria-current='page'] {
+    @apply bg-selected text-dark-teal underline underline-offset-4;
+  }
   .patient-layout {
     @apply min-h-dvh bg-background text-main;
     overflow-wrap: anywhere;

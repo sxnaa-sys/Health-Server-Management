@@ -1,5 +1,6 @@
+import { inspectRoutes } from './route-review.browser.js';
 import assert from 'node:assert/strict';
-import { browserOrigin, login } from './records.browser.js';
+import { browserOrigin, captureUiReview, login } from './records.browser.js';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const text = (page, value) => page.getByText(value, { exact: true });
@@ -17,11 +18,17 @@ export async function scheduleBrowser(browser, fixture) {
     .getByLabel('Search by Doctor name or ID')
     .fill('Synthetic Browser Schedule');
   await button(page, 'Apply filters').click();
+  await captureUiReview(page, 'administrator-schedules');
   await page.getByRole('link', { name: 'Synthetic Browser Schedule' }).click();
   await page
     .getByText('No configured schedule', { exact: true })
     .first()
     .waitFor();
+  await captureUiReview(page, 'administrator-schedule-detail');
+  await inspectRoutes(page, '/admin', [
+    'schedules',
+    ['schedule', new URL(page.url()).pathname],
+  ]);
   await button(page, 'Weekly schedules').click();
   await button(page, 'Add weekly schedule').click();
   const form = page.getByRole('dialog');

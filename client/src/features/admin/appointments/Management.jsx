@@ -9,7 +9,7 @@ import {
 } from '../../../utils/date-time.js';
 import { url } from '../../service-access/Shared.jsx';
 import { useRead } from '../useManagementRead.js';
-import { Input, Select } from '../DoctorSchedules.jsx';
+import { Input, Select } from '../../../components/forms/FilterFields.jsx';
 import { AppointmentDetail } from './Detail.jsx';
 import { root, statuses, useAppointmentCopy } from './shared.js';
 
@@ -36,7 +36,7 @@ export default function AppointmentManagement({ view }) {
   const detail = /^MH-A-\d{6,16}$/.test(section ?? '');
   return (
     <>
-      <nav className="mh-inline" aria-label={c('title')}>
+      <nav className="mh-inline appointment-sections" aria-label={c('title')}>
         {[
           [root, 'directory'],
           [root + '/pending', 'pending'],
@@ -156,7 +156,7 @@ function AppointmentList({ section }) {
         actions={<Button onClick={reload}>{c('refresh')}</Button>}
       >
         <form
-          key={params.toString() + ':' + (options.data ? 'ready' : 'loading')}
+          key={params.toString()}
           className="mh-stack"
           onSubmit={(event) => {
             event.preventDefault();
@@ -197,6 +197,8 @@ function AppointmentList({ section }) {
             )}
             <Select
               name="service"
+              disabled={!options.data}
+              key={options.data ? 'service' : 'service-loading'}
               label={c('service')}
               empty={c('all')}
               defaultValue={filters.service}
@@ -207,6 +209,8 @@ function AppointmentList({ section }) {
             />
             <Select
               name="doctor"
+              disabled={!options.data}
+              key={options.data ? 'doctor' : 'doctor-loading'}
               label={c('assigned')}
               empty={c('all')}
               defaultValue={filters.doctor}
@@ -219,6 +223,8 @@ function AppointmentList({ section }) {
               <>
                 <Select
                   name="preferred"
+                  disabled={!options.data}
+                  key={options.data ? 'preferred' : 'preferred-loading'}
                   label={c('preferred')}
                   empty={c('all')}
                   defaultValue={filters.preferred}
@@ -249,7 +255,12 @@ function AppointmentList({ section }) {
               </>
             )}
           </div>
-          {options.error && <p role="status">{c('optionsUnavailable')}</p>}
+          {options.error && (
+            <div role="alert" className="mh-inline">
+              <p>{c('optionsUnavailable')}</p>
+              <Button onClick={reload}>{c('retry')}</Button>
+            </div>
+          )}
           {options.data?.capped && <p>{c('optionsCapped')}</p>}
           <div className="mh-inline">
             <Button type="submit" variant="primary">
@@ -344,21 +355,23 @@ function AppointmentList({ section }) {
                     <div className="lg:hidden">
                       <Cards rows={data.rows} />
                     </div>
-                    <div className="mh-inline mt-3">
-                      <Button
-                        disabled={data.page <= 1}
-                        onClick={() => update({ page: data.page - 1 })}
-                      >
-                        {c('previous')}
-                      </Button>
-                      <span>{c('page', { page: data.page })}</span>
-                      <Button
-                        disabled={!data.hasNext}
-                        onClick={() => update({ page: data.page + 1 })}
-                      >
-                        {c('next')}
-                      </Button>
-                    </div>
+                    {(data.hasNext || data.page > 1) && (
+                      <div className="mh-inline mt-3">
+                        <Button
+                          disabled={data.page <= 1}
+                          onClick={() => update({ page: data.page - 1 })}
+                        >
+                          {c('previous')}
+                        </Button>
+                        <span>{c('page', { page: data.page })}</span>
+                        <Button
+                          disabled={!data.hasNext}
+                          onClick={() => update({ page: data.page + 1 })}
+                        >
+                          {c('next')}
+                        </Button>
+                      </div>
+                    )}
                     {data.capped && <p>{c('capped')}</p>}
                   </>
                 )}

@@ -20,14 +20,19 @@ import {
   isAdult,
 } from './policy.js';
 import { createAuditWriter } from './audit.js';
-import { loginBody, mobile, newPassword } from './validation.js';
+import {
+  administratorPassword,
+  loginBody,
+  mobile,
+  newPassword,
+} from './validation.js';
 import { createSimulationProvider } from './providers/simulation.js';
 import { createTwilioVerifyProvider } from './providers/twilio-verify.js';
 import { parseEnv } from '../config/env.js';
 
 const secret = () => randomBytes(32).toString('base64url');
 const id = 'a'.repeat(24);
-const phrase = '  Sari-saring salitang may espasyo 📝  ';
+const phrase = '  Sari-saring salitang may espasyo 📝 8  ';
 
 describe('authentication identity', () => {
   it('validates role and status independently of an untrusted request', async () => {
@@ -174,12 +179,22 @@ describe('authentication identity', () => {
 });
 
 describe('password and verification providers', () => {
-  it('counts Unicode code points, preserves whitespace, and bounds new password length', () => {
-    expect(newPassword.safeParse('a'.repeat(15)).success).toBe(true);
-    expect(newPassword.safeParse('📝'.repeat(15)).success).toBe(true);
-    expect(newPassword.safeParse('a'.repeat(14)).success).toBe(false);
-    expect(newPassword.safeParse('a'.repeat(128)).success).toBe(true);
-    expect(newPassword.safeParse('a'.repeat(129)).success).toBe(false);
+  it('enforces password composition and Unicode length without changing existing login rules', () => {
+    expect(newPassword.safeParse('Example8').success).toBe(true);
+    expect(newPassword.safeParse('Ñandú٨📝📝').success).toBe(true);
+    expect(newPassword.safeParse('A8').success).toBe(false);
+    expect(newPassword.safeParse('A').success).toBe(false);
+    expect(newPassword.safeParse('Example88').success).toBe(true);
+    expect(newPassword.safeParse('Examplex').success).toBe(false);
+    expect(newPassword.safeParse('example8').success).toBe(false);
+    expect(newPassword.safeParse('12345678').success).toBe(false);
+    expect(newPassword.safeParse('A8' + '📝'.repeat(126)).success).toBe(true);
+    expect(newPassword.safeParse('A8' + '📝'.repeat(127)).success).toBe(false);
+    expect(administratorPassword.safeParse('example8').success).toBe(true);
+    expect(administratorPassword.safeParse('a8').success).toBe(false);
+    expect(administratorPassword.safeParse('example88').success).toBe(true);
+    expect(administratorPassword.safeParse('examples').success).toBe(false);
+    expect(administratorPassword.safeParse('12345678').success).toBe(false);
     expect(newPassword.parse(phrase)).toBe(phrase);
   });
   it('produces salted Argon2id hashes and recognizes bounded legacy settings', async () => {

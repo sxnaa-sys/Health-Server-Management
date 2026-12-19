@@ -86,11 +86,114 @@
   display: grid;
   gap: 0.25rem;
 }
+.patient-appointments-page {
+  gap: 1rem;
+}
+.patient-appointments-header {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+.patient-appointments-header > p {
+  max-width: 42rem;
+}
+.patient-appointments-actions {
+  flex: 1 1 18rem;
+}
+.patient-appointments-actions > * {
+  flex: 1 1 9rem;
+  min-width: min(100%, 9rem);
+}
+.patient-appointments-context {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-inline-start: 3px solid var(--color-interactive);
+  background: var(--color-light-teal);
+  color: var(--color-dark-teal);
+  font-size: 0.875rem;
+}
+.patient-appointments-section {
+  padding: 1rem;
+}
+.patient-appointments-section > .mt-3 {
+  display: grid;
+  gap: 1rem;
+}
+.patient-appointments-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.patient-appointments-filters .mh-select {
+  min-height: 2.75rem;
+  width: 100%;
+}
+.patient-appointments-results {
+  display: grid;
+  min-width: 0;
+  gap: 0.875rem;
+}
+.patient-appointments-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 1.75rem;
+}
+.patient-appointment-list {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.patient-appointment-card {
+  min-width: 0;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+}
+.patient-appointments-results .mh-state {
+  min-height: 10rem;
+  align-content: center;
+  padding: 1.25rem 1rem;
+  border: 1px dashed var(--color-border);
+}
+.patient-appointments-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
 @media (min-width: 64rem) {
   .booking-layout {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
   .booking-step-label {
     display: inline;
+  }
+}
+@media (min-width: 48rem) {
+  .patient-appointments-section {
+    padding: 1.5rem;
+  }
+  .patient-appointment-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .patient-appointments-results .mh-state {
+    min-height: 12rem;
+    padding: 1.5rem 1rem;
   }
 }

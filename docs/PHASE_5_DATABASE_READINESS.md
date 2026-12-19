@@ -52,8 +52,8 @@ node scripts/check-catalog-indexes.mjs --dry-run
 5. Recheck readiness and keep the affected mutation gates active until definitions match. If any step stops partway, inventory the resulting definitions before retrying. Get separate approval before replacing indexes, repairing duplicate data or changing database configuration.
 
 ```bash
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --dry-run'
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --apply manito_health_registration_dev'
+# Historical isolated-pilot command retired. Use MANITO_TEST_MONGO_PORT=27563 npm run test:integration for current test coverage.
+# Historical database/index installation command retired; do not run against current Atlas configuration.
 ```
 
 The apply command was unexecuted in Phase 5.6. Production restore, deployment privileges and field-level retention remain outside this verification.

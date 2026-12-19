@@ -31,12 +31,25 @@ export async function serviceBrowser(browser, fixture) {
   const category = page.locator('li').filter({ hasText: 'BROWSER_53' });
   await button(category, 'Edit category').click();
   await form.getByLabel('Name').fill('Synthetic renamed category');
+  await form.getByLabel('Status').selectOption('ACTIVE');
   await button(form, 'Save').click();
   await form.waitFor({ state: 'hidden' });
   await page.goto(browserOrigin + path);
   await page
     .getByRole('heading', { name: 'Current Services', exact: true })
     .waitFor();
+  if (process.env.MANITO_UI_REVIEW_DIR) {
+    const { mkdir } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    await mkdir(process.env.MANITO_UI_REVIEW_DIR, { recursive: true });
+    await page.screenshot({
+      path: join(
+        process.env.MANITO_UI_REVIEW_DIR,
+        'administrator-services.png',
+      ),
+      fullPage: true,
+    });
+  }
   await button(page, 'Add service').click();
   await form.getByLabel('Name').fill('Synthetic browser service');
   await button(form, 'Synthetic renamed category').click();

@@ -70,7 +70,7 @@ const env = parseEnv({
   ...(browserEnabled && { CLIENT_URL: browserOrigin }),
 });
 const base = '/admin/availability-requests';
-const password = 'Synthetic administrator test passphrase';
+const password = 'AccessA8';
 const marker = 'SYNTHETIC-LICENSE-TEST';
 await mongoose.connect(uri, {
   dbName,
@@ -216,6 +216,7 @@ try {
     await write('/admin/specialties', {
       code: 'FIXTURE_CARE',
       name: 'Synthetic specialty',
+      status: 'ACTIVE',
     }),
   );
   const specialty = data(await read('/admin/specialties')).rows[0];
@@ -624,6 +625,7 @@ try {
     await write('/admin/service-categories', {
       code: 'FIXTURE_ACCESS',
       name: 'Synthetic care category',
+      status: 'ACTIVE',
     }),
   );
   const serviceFields = {

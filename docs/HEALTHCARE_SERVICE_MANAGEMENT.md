@@ -4,6 +4,8 @@
 
 The MFA-protected Administrator portal now has Healthcare Services and Service Categories navigation. The service directory is at /admin/services, its account-independent detail route is /admin/services/:id, and categories are at /admin/service-categories. Current and archived views, filters, and pagination use server queries. No real RHU offerings or staffing rules were seeded.
 
+New category creation offers bilingual suggested categories or a custom entry and fills an editable name/code. New categories default to `INACTIVE`; activation remains an explicit Administrator action. A category suggestion does not create or publish a healthcare service. See [reference source review](REFERENCE_DATA_AUTOMATION.md).
+
 The implementation reuses the Phase 5.1 service, category and Doctor-service collections, generated service IDs, status rules and transactions. Phase 5.2 session, staff MFA, index inspection and optimistic version patterns remain in use. Clinician access to patient records continues to require the existing patient-specific care grant.
 
 | Feature           | Behavior                                                                                                                                                                                                                                                                                                                                                        |
@@ -41,8 +43,8 @@ Use the following read-only check. A later apply requires specific approval for 
 
 ```sh
 node scripts/check-catalog-indexes.mjs --dry-run
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --dry-run'
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --apply manito_health_registration_dev'
+# Historical isolated-pilot command retired. Use MANITO_TEST_MONGO_PORT=27563 npm run test:integration for current test coverage.
+# Historical database/index installation command retired; do not run against current Atlas configuration.
 ```
 
 ## Run and test
@@ -50,7 +52,7 @@ bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-in
 For manual verification use the existing synthetic staff environment from the [authentication test guide](AUTHENTICATION_TEST_GUIDE.md). Keep the API on port 5000 and the matching client origin on port 5174.
 
 ```sh
-bash -c 'set -a; source server/.env.staff-local && npm run dev:server'
+# Historical staff-local startup command retired. Current local app startup is npm run dev.
 PORT=5000 npm run dev -w client -- --port 5174 --strictPort
 ```
 

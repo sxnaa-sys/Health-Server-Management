@@ -4,7 +4,8 @@ import { Button } from '../../components/Button.jsx';
 import { PasswordInput } from '../../components/forms/Fields.jsx';
 import { securityRead, securityWrite } from './login-api.js';
 import { useSession } from './SessionProvider.jsx';
-import { credentialSchemas } from './validation.js';
+import { passwordChangeSchema } from './validation.js';
+import { NewPasswordRequirements } from './FormSupport.jsx';
 
 const ContactSecurity = import.meta.env.DEV
   ? lazy(() =>
@@ -55,7 +56,7 @@ export function AccountSecurity({ heading = true }) {
     const password = data.get('newPassword');
     if (
       action === 'password' &&
-      !credentialSchemas.reset.safeParse({
+      !passwordChangeSchema(user.role).safeParse({
         password,
         confirmation: data.get('confirmation'),
       }).success
@@ -130,6 +131,7 @@ export function AccountSecurity({ heading = true }) {
                 label={t('auth.confirmPassword')}
                 required
               />
+              <NewPasswordRequirements role={user.role} />
             </>
           )}
           {user.role !== 'PATIENT' && !user.localPasswordOnly && (

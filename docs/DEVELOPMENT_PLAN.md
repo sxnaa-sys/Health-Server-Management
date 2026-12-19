@@ -228,4 +228,12 @@ The project owner approved this refinement as a separate activity after Phase 8.
 
 ## Atlas defense preparation
 
-The project owner approved an isolated Atlas-backed synthetic defense profile on `manito_health_defense`. This is a separate local demonstration activity. Connected acceptance, index installation, cutover, and retirement of the old local application database are tracked in the [defense runbook](ATLAS_DEFENSE.md).
+The Atlas defense runbook contains historical evidence for the retired `manito_health_defense` rehearsal. Current application operations target `manito_health`; the old database and legacy users have been retired. Do not use the historical defense profile as current configuration. The reference-data activity below remains preview-only until a protected initialization workflow and RHU-approved catalog decisions are in place.
+
+## Authoritative reference data integration
+
+The project owner approved a separate, isolated reference-data activity. It pins the PSA 2026 Q3 PSGC hierarchy for address selection and validation, updates patient and guardian address forms, and prepares configurable specialty and service-category records. This activity does not authorize active Atlas reference writes, new service publication, Phase 9, or deployment. See [address data](ADDRESS_DATA.md) for source and update steps. Preview with `npm run reference-data:init`; active initialization requires a separate explicit approval and the command documented in the implementation report.
+
+## Authorized final local development
+
+The owner approved Phase 9.1–9.7 and the local refinement, handover and documentation work of Phase 10. The [final development report](FINAL_DEVELOPMENT.md) tracks scope, verification and open decisions. Earlier gates above record the historical sequence. Active database writes, live delivery, real records, deployment and publication remain outside this approval.

@@ -33,7 +33,7 @@ One parallel frontend run timed out while awaiting the lazy-loaded Administrator
 
 Live SMS, production deployment, physical-device accessibility, and login were outside the verification scope. No actual SMS or email was sent.
 
-[Adult completion](screenshots/phase-3-2-adult-complete.png) · [Guardian completion](screenshots/phase-3-2-guardian-complete.png)
+Phase 3.2 browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.
 
 ## Phase 3.3 sign-in and protected routes
 
@@ -44,7 +44,7 @@ Live SMS, production deployment, physical-device accessibility, and login were o
 - The configured application returned HTTP 200 for direct and proxied health and readiness. Phase 3.3 session writes were tested only on the temporary local replica set. No SMS or email was sent.
 - The production build and development-artifact isolation check passed. Rollup emitted Zod annotation and bundle-size warnings. The npm audit reported zero known advisories.
 
-[Mobile sign-in](screenshots/phase-3-3-mobile-login.png) · [Desktop Patient dashboard](screenshots/phase-3-3-desktop-patient.png)
+Phase 3.3 browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.
 
 ## Phase 3.4 pilot
 
@@ -52,7 +52,7 @@ The staff integration harness uses a disposable loopback replica set and a gener
 
 The Phase 3.4 MongoDB run passed Administrator bootstrap and duplicate rollback, staff enrollment and login, TOTP replay rejection, recovery use and replacement, Doctor invitation acceptance and revocation, and Doctor suspension/reactivation with old-session denial. Firefox verified the Administrator login and TOTP setup, recovery-code acknowledgment, protected workspace, Filipino persistence, and reflow at 320, 390, 768 and 1440 CSS pixels. Screenshots show the workspace after enrollment and contain synthetic account names only.
 
-[Administrator workspace](screenshots/phase-3-4-administrator.png) · [Mobile Filipino workspace](screenshots/phase-3-4-administrator-mobile-fil.png)
+Phase 3.4 browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.
 
 ## Phase 3.5
 
@@ -60,7 +60,7 @@ Run `NODE_ENV=test MANITO_TEST_MONGO_PORT=27485 node server/test/account-securit
 
 The Phase 3.5 disposable integration run passed account security, staff bootstrap and authenticator replacement, existing login, and registration. Firefox verified real mobile OTP recovery, password reset, and fresh login with the replacement password after synthetic registration. The completion page reflowed at 320, 390, 768 and 1440 CSS pixels. The browser evidence excludes passwords, OTPs, and recovery tokens.
 
-[Mobile reset completion](screenshots/phase-3-5-reset-completion.png)
+Phase 3.5 browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.
 
 ## Administrator workspace and Doctor invitations
 
@@ -68,19 +68,19 @@ The isolated MongoDB run verified local Administrator proof, minimal Patient lis
 
 Firefox verified the Administrator dashboard and no-overflow layout at 320, 390, 768, 1024, 1440 and 1920 CSS pixels, Filipino Administrator rendering, and the contact-free Doctor invitation workflow in a separate browser profile. The Doctor completed TOTP enrollment, signed in again using the normalized username, restored the session after reload, signed out, and was denied the Administrator route.
 
-[Administrator dashboard](screenshots/staff-workspace-admin-desktop.png) · [Doctor directory and invitations](screenshots/staff-workspace-doctors-mobile.png) · [Doctor dashboard](screenshots/staff-workspace-doctor-desktop.png)
+Staff workspace browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.
 
 ## Doctor invitation acceptance correction
 
 Firefox reproduced the original 409 INVITATION_UNAVAILABLE response from the signed-in Administrator browser and verified that the replacement response identifies the active session. The same link succeeded in a separate browser profile. The separate profile tested password mismatch, MFA enrollment, activation, fresh username login, session restoration, logout and replay rejection. MongoDB integration also covered expired, malformed and revoked links, policy validation and pending-to-active account status.
 
-[Activation screen](screenshots/doctor-activation-success-mobile.png) · [Doctor dashboard](screenshots/doctor-activation-doctor-desktop.png)
+Doctor activation browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.
 
 ## Phase 3.6 authorization and guardian access
 
 The disposable MongoDB integration exercised guardian registration, OTP, pending denial, scoped approval, direct access, concurrent decisions, age restrictions, revocation, duplicate submission, rejection, unrelated profiles, suspension and safe audit projections. Firefox used separate guardian and Administrator profiles to verify the real flow from registration through approval and revocation without logout.
 
-[Administrator review](screenshots/guardian-phase36-admin-review-desktop.png) · [Pending mobile request](screenshots/guardian-phase36-pending-mobile.png) · [Approved mobile profile](screenshots/guardian-phase36-approved-mobile.png) · [Revoked mobile access](screenshots/guardian-phase36-revoked-mobile.png)
+Guardian review browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.
 
 ## Phase 3.7 defects and verification
 
@@ -96,4 +96,4 @@ The final test run passed 165 tests (120 frontend and 45 backend) and the six is
 
 Firefox rendered the built sign-in page at 320, 390, 768, 1024, 1440, and 1920 CSS pixels without horizontal overflow. The fresh staff browser run reached Doctor MFA setup. It did not complete the remainder of the authenticated dashboard, Patient, and guardian browser checklist. Full accessibility and physical authenticator checks remain open.
 
-[Desktop sign-in](screenshots/phase-3-7-login-desktop.png) · [Mobile sign-in](screenshots/phase-3-7-login-mobile.png)
+Phase 3.7 browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.

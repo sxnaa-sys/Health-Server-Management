@@ -9,6 +9,7 @@ import {
 } from '../auth/models.js';
 import { birthDate, loginPassword, objectId } from '../auth/validation.js';
 import { isAdult, manilaDate } from '../auth/policy.js';
+import { validAddress } from '../auth/registration/validation.js';
 import { sendError } from '../middleware/errors.js';
 import { validateRequest } from '../validators/request.js';
 import {
@@ -217,16 +218,12 @@ async function correctPatient(
     const administrativeAddress = profile.address;
     if (
       administrativeAddress &&
-      ['province', 'municipality', 'barangay'].some(
+      ['region', 'province', 'municipality', 'barangay'].some(
         (field) => administrativeAddress[field] !== before.address?.[field],
       )
     ) {
       const catalog = await getCatalog();
-      const valid = catalog
-        .find(({ id }) => id === administrativeAddress.province)
-        ?.cities.find(({ id }) => id === administrativeAddress.municipality)
-        ?.barangays.some(({ id }) => id === administrativeAddress.barangay);
-      if (!valid) return false;
+      if (!validAddress(administrativeAddress, catalog)) return false;
     }
     const fields = Object.keys(administrativeInput.shape);
     const previous = Object.fromEntries(
@@ -341,13 +338,10 @@ export function mountPatientDirectory(
   const base = '/admin/patients';
   let catalog;
   const getCatalog = () => {
-    catalog ??=
-      env.REGISTRATION_ENABLED === 'true'
-        ? loadRegistrationCatalog(env).catch((error) => {
-            catalog = undefined;
-            throw error;
-          })
-        : Promise.resolve([]);
+    catalog ??= loadRegistrationCatalog(env).catch((error) => {
+      catalog = undefined;
+      throw error;
+    });
     return catalog;
   };
   router.get(

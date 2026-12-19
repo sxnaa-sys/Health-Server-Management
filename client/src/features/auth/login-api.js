@@ -118,9 +118,6 @@ export async function regenerateStaffRecovery(body) {
     .parse(result).recoveryCodes;
 }
 
-export const staffAccounts = (query) =>
-  call('/staff/accounts?' + new URLSearchParams(query));
-export const staffOverview = () => call('/staff/overview');
 export const staffAudit = () => call('/staff/audit');
 export async function changeStaffStatus(action, body) {
   const { csrfToken } = await call('/csrf');

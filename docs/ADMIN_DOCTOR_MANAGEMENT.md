@@ -4,6 +4,8 @@
 
 The existing Administrator portal, staff invitation and account lifecycle routes, TOTP session controls, DoctorProfile model, generated IDs and Phase 5.1 catalog services are reused. The Doctor directory is at /admin/doctors, invitation management is at /admin/doctors/invitations, and specialty management is at /admin/specialties. Authentication, patient records and care grants continue through their existing services. Phase 5.1 catalog services remain the source of truth for verification, specialty eligibility, status, publication and archival.
 
+New specialty creation offers bilingual RHU-oriented suggestions or a custom entry. A selection fills the editable code and display name; new specialties default to `INACTIVE`, and deliberate activation remains a separate authorized operation. Suggestions do not verify a Doctor's credentials. External NUCC taxonomy records are not copied into the system. See [reference source review](REFERENCE_DATA_AUTOMATION.md).
+
 | Feature     | Implementation                                                                                                                                                                                                                                                                                                                                                   |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Directory   | Query Doctors by professional or account name and Doctor ID. Filter by specialty, account status, operational status, verification, completeness and archive scope. Results use a stable account-key tie-breaker, 20 records per page and a 999-page maximum. The directory uses an account-based lookup to include Doctors without profiles.                    |
@@ -42,8 +44,8 @@ The isolated replica set verified missing and conflicting indexes, a duplicate i
 Run the read-only check first using the approved local pilot environment. Review privileges, duplicate and conflict indicators, and take or verify a recoverable backup before applying. The apply operation requires explicit approval for the named isolated development target and stops on conflicts or duplicate indicators. It adds indexes through the existing maintenance plan. It does not replace, drop or synchronize indexes. Preserve existing data and resolve conflicts using an approved database change.
 
 ```sh
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --dry-run'
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --apply manito_health_registration_dev'
+# Historical isolated-pilot command retired. Use MANITO_TEST_MONGO_PORT=27563 npm run test:integration for current test coverage.
+# Historical database/index installation command retired; do not run against current Atlas configuration.
 ```
 
 ## Run and verify
@@ -51,7 +53,7 @@ bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-in
 Set up the approved synthetic staff pilot from the [authentication test guide](AUTHENTICATION_TEST_GUIDE.md). Use API port 5000, client port 5174, and the matching CLIENT_URL. Use the account bootstrap and TOTP enrollment already described in that guide.
 
 ```sh
-bash -c 'set -a; source server/.env.staff-local && npm run dev:server'
+# Historical staff-local startup command retired. Current local app startup is npm run dev.
 PORT=5000 npm run dev -w client -- --port 5174 --strictPort
 ```
 

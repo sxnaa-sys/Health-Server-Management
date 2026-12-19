@@ -41,8 +41,15 @@ export const biography = z.strictObject({ biography: text(2000).nullable() });
 export const classification = z.strictObject({
   name: text(120),
   description: text(1000).nullable().default(null),
-  status: z.enum(catalogStates).default('ACTIVE'),
+  status: z.enum(catalogStates).default('INACTIVE'),
 });
+export const classificationUpdate = z
+  .strictObject({
+    name: text(120).optional(),
+    description: text(1000).nullable().optional(),
+    status: z.enum(catalogStates).optional(),
+  })
+  .refine((input) => Object.keys(input).length > 0);
 const serviceText = z
   .string()
   .trim()

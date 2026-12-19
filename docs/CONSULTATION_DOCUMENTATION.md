@@ -43,7 +43,7 @@ stateDiagram-v2
 
 An appointment reference remains optional in the model. This pilot accepts appointment-free and paper sources. Phase 6 must verify an appointment reference against the same patient and authorized Doctor before enabling appointment-linked documentation.
 
-[Desktop editor](screenshots/phase-4-4-consultation-editor-desktop.png) · [Mobile editor](screenshots/phase-4-4-consultation-editor-mobile.png)
+Consultation editor browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.
 
 ## Verification results
 

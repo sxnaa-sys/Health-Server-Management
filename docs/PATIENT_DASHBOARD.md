@@ -6,7 +6,7 @@ The preview selector demonstrates populated, empty, loading and failed states. E
 
 ## Verification screenshots
 
-See the [desktop dashboard](screenshots/phase-2-7-desktop.png), [mobile dashboard](screenshots/phase-2-7-mobile.png), [Filipino dashboard](screenshots/phase-2-7-filipino.png) and [booking review](screenshots/phase-2-7-booking-review.png). The remaining Phase 2.7 views are in [docs/screenshots](screenshots/).
+Phase 2.7 browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.
 
 ## Authenticated dashboard restoration
 

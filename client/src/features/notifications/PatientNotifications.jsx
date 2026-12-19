@@ -240,14 +240,13 @@ export function AppointmentInbox({ profile, onCountChange, onDenied }) {
   );
 }
 
-export function NotificationPreferences() {
+export function NotificationPreferences({ state, refresh }) {
   const { n, t, failure } = useNotificationCopy();
-  const [revision, setRevision] = useState(0);
   const [action, setAction] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const state = useNotificationRead(preferencesRoot, revision);
+
   const preference = state.data;
   const request = useRef(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -265,7 +264,7 @@ export function NotificationPreferences() {
         current.signal,
       );
       if (current.signal.aborted) return;
-      setRevision((value) => value + 1);
+      refresh();
       setAction('');
       setConfirmed(false);
       setMessage(n('saved'));
@@ -351,7 +350,8 @@ export function NotificationPreferences() {
           </div>
         )}
       </ReadFeedback>
-      {message && <p role="status">{message}</p>}
+      {state.error && <Button onClick={refresh}>{n('refresh')}</Button>}
+      {!action && message && <p role="status">{message}</p>}
       <Dialog
         title={n(action === 'withdraw' ? 'withdraw' : 'disclosureTitle')}
         open={Boolean(action)}

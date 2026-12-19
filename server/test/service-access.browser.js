@@ -1,3 +1,4 @@
+import { inspectRoutes } from './route-review.browser.js';
 /* global document, innerWidth */
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -32,6 +33,7 @@ export async function serviceAccessBrowser(browser, fixture) {
     .getByRole('link', { name: 'Synthetic directory service', exact: true })
     .click();
   await line(patient, 'Currently unavailable').waitFor();
+  const servicePath = new URL(patient.url()).pathname;
   await line(patient, '<b>Synthetic preparation</b>').waitFor();
   assert.equal(
     await patient
@@ -52,6 +54,13 @@ export async function serviceAccessBrowser(browser, fixture) {
     .getByRole('link', { name: 'Synthetic Clinician', exact: true })
     .click();
   await line(patient, 'Synthetic pending biography').waitFor();
+  await inspectRoutes(patient, '/patient', [
+    'services',
+    'services/services',
+    'services/doctors',
+    ['service', servicePath],
+    ['doctor', new URL(patient.url()).pathname],
+  ]);
   await go(patient, '/patient/services');
   assert.equal(
     await patient
@@ -177,6 +186,13 @@ export async function serviceAccessBrowser(browser, fixture) {
   await doctor.getByText(/Withdrawn ·/).waitFor();
 
   const approveId = await request(fixture.future);
+  await inspectRoutes(doctor, '/doctor', [
+    'profile',
+    'schedule',
+    'services',
+    'availability-requests',
+    ['request', own + '/' + approveId],
+  ]);
   const rejectId = await request(shiftDay(fixture.future, 1));
   await go(doctor, '/doctor/schedule');
   await doctor.getByLabel('Manila date', { exact: true }).fill(fixture.future);
@@ -190,6 +206,13 @@ export async function serviceAccessBrowser(browser, fixture) {
     'admin',
   );
   await go(reviewer, admin);
+  await inspectRoutes(reviewer, '/admin', [
+    'availability-requests',
+    ['request', admin + '/' + approveId],
+    'services',
+    'service-categories',
+    ['service', '/admin/services/' + fixture.serviceId],
+  ]);
   await heading(reviewer, 'Availability Requests').waitFor();
   await reviewer
     .getByLabel('Search by Doctor name or request ID')

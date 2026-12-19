@@ -20,6 +20,7 @@ import {
 } from './models.js';
 import { sendError } from '../middleware/errors.js';
 import { validateRequest } from '../validators/request.js';
+import { addressLabels } from '../reference-data/address.js';
 
 const empty = z.strictObject({});
 const patientParam = z.strictObject({ patient: objectId });
@@ -141,10 +142,9 @@ const profileView = (row, relationship, admin) => ({
     address:
       row.address &&
       Object.fromEntries(
-        ['province', 'municipality', 'barangay', 'details'].map((key) => [
-          key,
-          row.address[key],
-        ]),
+        ['region', 'province', 'municipality', 'barangay', 'details'].map(
+          (key) => [key, row.address[key]],
+        ),
       ),
   }),
 });
@@ -402,7 +402,10 @@ export function mountReleasedRecords(
     handle(async (req, res) => {
       const context = await access(req, 'admin');
       await recordAudit(req, context, context.profile._id);
-      return ok(res, profileView(context.profile, context.relationship, true));
+      return ok(res, {
+        ...profileView(context.profile, context.relationship, true),
+        addressLabels: await addressLabels(context.profile.address),
+      });
     }),
   );
   const sections = {

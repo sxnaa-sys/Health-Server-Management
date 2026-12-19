@@ -13,4 +13,4 @@ Quick actions open My Schedule, Patient Records and Consultation History filtere
 
 ## Verification screenshots
 
-The Phase 2.6 Firefox captures are in [docs/screenshots](screenshots/). Start with the [desktop dashboard](screenshots/phase-2-6-desktop.png), [mobile navigation](screenshots/phase-2-6-mobile-navigation.png), and [Filipino dashboard](screenshots/phase-2-6-filipino.png).
+Phase 2.6 Firefox captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.

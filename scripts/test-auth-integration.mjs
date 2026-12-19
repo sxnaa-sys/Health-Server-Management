@@ -3,17 +3,15 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mongo } from 'mongoose';
 
-if (
-  process.env.MANITO_CONFIG_PROFILE === 'defense' ||
-  process.env.DEFENSE_MODE === 'true'
-) {
-  process.stderr.write('Run tests outside the Atlas defense profile.\n');
+if (process.env.DEFENSE_MODE === 'true') {
+  process.stderr.write(
+    'Run tests outside the Atlas application environment.\n',
+  );
   process.exit(1);
 }
 const testEnvironment = { ...process.env };
 delete testEnvironment.MONGODB_URI;
 delete testEnvironment.MONGODB_DB_NAME;
-delete testEnvironment.MANITO_CONFIG_PROFILE;
 
 const port = Number(process.env.MANITO_TEST_MONGO_PORT);
 if (
@@ -68,6 +66,7 @@ try {
 if (process.exitCode) process.exit(process.exitCode);
 const fullSuites = browser
   ? [
+      'account-security',
       'guardian-mongo',
       'doctor-records',
       'booking',

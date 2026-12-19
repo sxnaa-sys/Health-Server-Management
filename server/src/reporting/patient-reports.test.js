@@ -5,7 +5,7 @@ import {
   evaluateDemographicPartition,
   publicPatientReports,
   registrationResult,
-  syntheticPlaces,
+  geographicCatalog,
   withheldDemographic,
 } from './patient-reports.js';
 
@@ -159,18 +159,23 @@ describe('Patient reporting release policies', () => {
     expect(
       demographicPlan('patient_age_distribution', '2026-12-13', [], 7),
     ).toBeNull();
-    const places = await syntheticPlaces();
-    const plan = demographicPlan(
-      'patient_municipality_distribution',
-      '2026-12-13',
-      places,
-      100,
-    );
-    expect(plan.categories.find(({ key }) => key === 'fixture-town-b')).toEqual(
-      {
-        key: 'fixture-town-b',
-        labelKey: 'authDevelopment.demoTownB',
-      },
-    );
+    const places = await geographicCatalog();
+    expect(places.version).toBe('2026-Q3');
+    expect(
+      demographicPlan(
+        'patient_municipality_distribution',
+        '2026-12-13',
+        places,
+        100,
+      ),
+    ).toBeNull();
+    expect(
+      demographicPlan(
+        'patient_municipality_distribution',
+        '2026-12-13',
+        places,
+        2000,
+      )?.categories.find(({ key }) => key === '0500511000'),
+    ).toMatchObject({ label: { en: 'Manito', fil: 'Manito' } });
   });
 });

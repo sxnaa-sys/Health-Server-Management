@@ -16,16 +16,24 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { PortalLayout } from '../../components/portal/PortalShell.jsx';
 import { Card, SectionCard } from '../../components/Card.jsx';
-import {
-  PasswordInput,
-  PasswordRequirements,
-} from '../../components/forms/Fields.jsx';
+import { PasswordInput } from '../../components/forms/Fields.jsx';
 import { Alert } from '../../components/feedback/Feedback.jsx';
-import { passwordLength, passwordPolicy } from './validation.js';
+import {
+  credentialSchemas,
+  fieldErrors,
+  passwordPolicy,
+} from './validation.js';
+import { NewPasswordRequirements } from './FormSupport.jsx';
 import { Button } from '../../components/Button.jsx';
 import {
   invitationWrite,
@@ -183,16 +191,15 @@ export default function StaffSetup() {
   async function accept(event) {
     event.preventDefault();
     if (starting) return;
-    const length = passwordLength(password);
-    if (
-      length < passwordPolicy.min ||
-      length > passwordPolicy.max ||
-      !/\S/u.test(password)
-    ) {
+    const errors = fieldErrors(credentialSchemas.reset, {
+      password,
+      confirmation,
+    });
+    if (errors.password) {
       setInvitationError('INVITATION_PASSWORD_INVALID');
       return;
     }
-    if (password !== confirmation) {
+    if (errors.confirmation) {
       setInvitationError('passwordMismatch');
       return;
     }
@@ -220,6 +227,9 @@ export default function StaffSetup() {
 
   if (invitation) {
     const prefix = 'staffAuth.invitation.';
+    const passwordError =
+      invitationError === 'INVITATION_PASSWORD_INVALID' &&
+      fieldErrors(credentialSchemas.reset, { password, confirmation }).password;
     const unavailable = [
       'INVITATION_USED',
       'INVITATION_INVALID',
@@ -266,23 +276,16 @@ export default function StaffSetup() {
               onChange={(event) => setPassword(event.target.value)}
               error={
                 invitationError === 'INVITATION_PASSWORD_INVALID'
-                  ? t(prefix + invitationError, passwordPolicy)
+                  ? t(
+                      passwordError
+                        ? 'auth.error.' + passwordError
+                        : prefix + invitationError,
+                      passwordPolicy,
+                    )
                   : undefined
               }
             />
-            <PasswordRequirements
-              requirements={[
-                {
-                  id: 'length',
-                  label: t('auth.passwordRule', passwordPolicy),
-                  met: password
-                    ? passwordLength(password) >= passwordPolicy.min &&
-                      passwordLength(password) <= passwordPolicy.max
-                    : undefined,
-                },
-                { id: 'phrase', label: t('auth.passphrase') },
-              ]}
-            />
+            <NewPasswordRequirements value={password} />
             <PasswordInput
               id="staff-confirmation"
               label={t('auth.confirmPassword')}
@@ -430,21 +433,25 @@ export default function StaffSetup() {
           </Button>
         </form>
       )}
-      {state === 'MFA_VERIFICATION_REQUIRED' && (
-        <Button
-          onClick={() => {
-            setRecovery(!recovery);
-            setCode('');
-            setError('');
-          }}
-        >
-          {t(recovery ? 'staffAuth.useAuthenticator' : 'staffAuth.useRecovery')}
-        </Button>
-      )}
       {error && <p role="alert">{error}</p>}
-      <Link className="underline" to="/login">
-        {t('staffAuth.back')}
-      </Link>
+      <div className="flex flex-wrap items-center gap-3">
+        {state === 'MFA_VERIFICATION_REQUIRED' && (
+          <Button
+            onClick={() => {
+              setRecovery(!recovery);
+              setCode('');
+              setError('');
+            }}
+          >
+            {t(
+              recovery ? 'staffAuth.useAuthenticator' : 'staffAuth.useRecovery',
+            )}
+          </Button>
+        )}
+        <Link className="underline" to="/login">
+          {t('staffAuth.back')}
+        </Link>
+      </div>
     </section>
   );
 }
@@ -465,9 +472,16 @@ export function StaffHome() {
   const groups = admin
     ? navigationGroups(t, 'staffAuth.live').map((group) => ({
         ...group,
-        items: group.items.map((item) =>
-          item.id === 'dashboard' ? { ...item, label: dashboardTitle } : item,
-        ),
+        items: group.items
+          .filter(
+            ({ id }) =>
+              id !== 'sms' &&
+              (!user.localPasswordOnly ||
+                !['appointments', 'services'].includes(id)),
+          )
+          .map((item) =>
+            item.id === 'dashboard' ? { ...item, label: dashboardTitle } : item,
+          ),
       }))
     : [
         {
@@ -490,23 +504,25 @@ export function StaffHome() {
               Icon,
               label:
                 id === 'consultations'
-                  ? t('consultations.title')
-                  : [
-                        'profile',
-                        'schedule',
-                        'availability-requests',
-                        'services',
-                      ].includes(id)
-                    ? t(
-                        'serviceAccess.' +
-                          {
-                            profile: 'profile',
-                            schedule: 'schedule',
-                            'availability-requests': 'requests',
-                            services: 'myServices',
-                          }[id],
-                      )
-                    : live('modules.' + id),
+                  ? t('consultations.consultationHistory')
+                  : id === 'record-corrections'
+                    ? t('healthRecords.corrections')
+                    : [
+                          'profile',
+                          'schedule',
+                          'availability-requests',
+                          'services',
+                        ].includes(id)
+                      ? t(
+                          'serviceAccess.' +
+                            {
+                              profile: 'profile',
+                              schedule: 'schedule',
+                              'availability-requests': 'requests',
+                              services: 'myServices',
+                            }[id],
+                        )
+                      : live('modules.' + id),
             })),
           ],
         },
@@ -565,8 +581,7 @@ export function StaffHome() {
   }
   if (notificationAccess.data?.available) {
     const items = groups[0].items;
-    const position = items.findIndex(({ id }) => id === 'sms');
-    items.splice(position < 0 ? items.length : position, position < 0 ? 0 : 1, {
+    items.push({
       id: 'notifications',
       label: t('notificationManagement.title'),
       Icon: Bell,
@@ -658,7 +673,11 @@ export function StaffHome() {
                 : invitationsView
                   ? t('doctorManagement.invite')
                   : consultationView
-                    ? t('consultations.title')
+                    ? t(
+                        view === 'consultations/new'
+                          ? 'consultations.new'
+                          : 'consultations.consultationHistory',
+                      )
                     : correctionView
                       ? t('healthRecords.corrections')
                       : doctorPatientView
@@ -706,7 +725,7 @@ export function StaffHome() {
           admin={admin}
           base={base}
           name={user.displayName}
-          management={admin}
+          management={!localPasswordOnly}
         />
       );
       break;
@@ -748,7 +767,11 @@ export function StaffHome() {
                 {t('doctorManagement.back')}
               </Link>
             )}
-            <DoctorInvitations {...{ localPasswordOnly }} />
+            {view === 'doctors' && invitationsView ? (
+              <Navigate replace to="/admin/doctors/invitations?action=add" />
+            ) : (
+              <DoctorInvitations {...{ localPasswordOnly }} />
+            )}
             {localPasswordOnly && (
               <Card>
                 <StaffManagement doctorOnly {...{ localPasswordOnly }} />

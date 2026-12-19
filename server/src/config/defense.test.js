@@ -14,7 +14,7 @@ import { parseEnv } from './env.js';
 import { localAdminPasswordEnabled } from '../auth/staff/local-admin.js';
 
 const example = parse(
-  readFileSync(new URL('../../defense.env.example', import.meta.url)),
+  readFileSync(new URL('../../.env.example', import.meta.url)),
 );
 const uri =
   'mongodb+srv://fixture:fixture@' +

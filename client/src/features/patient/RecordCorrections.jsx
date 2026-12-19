@@ -1,28 +1,35 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '../../components/Button.jsx';
 import { SectionCard } from '../../components/Card.jsx';
-import { patientAdminRead, patientAdminWrite } from '../auth/login-api.js';
+import { useRead } from '../admin/useManagementRead.js';
+import { errorKey } from './HealthRecords.jsx';
+import { patientAdminWrite } from '../auth/login-api.js';
+
+const decisions = {
+  PENDING: ['UNDER_REVIEW', 'REJECTED'],
+  UNDER_REVIEW: ['RESOLVED', 'REJECTED'],
+};
 
 function Queue({ role, passwordOnly = false }) {
   const { t, i18n } = useTranslation();
-  const [state, setState] = useState({ loading: true });
+  const [revision, setRevision] = useState(0);
+  const [actionError, setActionError] = useState();
+  const state = useRead('/' + role + '/record-corrections', revision, {
+    abortable: true,
+  });
   const [reason, setReason] = useState({});
   const [password, setPassword] = useState({});
   const [busy, setBusy] = useState();
   const copy = (key, options) => t('healthRecords.' + key, options);
-  const load = () => {
-    setState({ loading: true });
-    patientAdminRead('/' + role + '/record-corrections').then(
-      (data) => setState({ data }),
-      (error) => setState({ error }),
-    );
-  };
-  useEffect(load, [role]);
+  function reload() {
+    setActionError(undefined);
+    setRevision((value) => value + 1);
+  }
   async function review(row, status) {
     const key = row.id + ':' + status;
-    if (!reason[row.id]?.trim()) return;
+    if (busy || !reason[row.id]?.trim()) return;
     setBusy(key);
     try {
       await patientAdminWrite(
@@ -36,15 +43,23 @@ function Queue({ role, passwordOnly = false }) {
             : {}),
         },
       );
-      load();
+      setReason((previous) => ({ ...previous, [row.id]: '' }));
+      reload();
     } catch (error) {
-      setState((previous) => ({ ...previous, actionError: error }));
+      setActionError(error);
     } finally {
+      setPassword({});
       setBusy();
     }
   }
-  if (state.loading) return <p role="status">{t('ui.loading')}</p>;
-  if (state.error) return <p role="alert">{t('consultations.failed')}</p>;
+  const feedback = (error) => (
+    <div role="alert" className="mh-inline">
+      <p>{t(errorKey(error))}</p>
+      <Button onClick={reload}>{t('consultations.refresh')}</Button>
+    </div>
+  );
+  if (state.error) return feedback(state.error);
+  if (!state.data) return <p role="status">{t('ui.loading')}</p>;
   return (
     <SectionCard title={copy('corrections')}>
       <p>
@@ -52,7 +67,7 @@ function Queue({ role, passwordOnly = false }) {
           role === 'admin' ? 'adminCorrectionHelp' : 'doctorCorrectionHelp',
         )}
       </p>
-      {state.actionError && <p role="alert">{t('consultations.failed')}</p>}
+      {actionError && feedback(actionError)}
       {!state.data.rows.length ? (
         <p>{copy('noCorrections')}</p>
       ) : (
@@ -95,10 +110,12 @@ function Queue({ role, passwordOnly = false }) {
               </label>
               {role === 'admin' && passwordOnly && (
                 <label className="mh-field">
-                  {t('staffAuth.currentPassword')}
+                  {t('staffAuth.live.currentPassword')}
                   <input
                     className="mh-control"
                     type="password"
+                    name="currentPassword"
+                    autoComplete="current-password"
                     value={password[row.id] ?? ''}
                     onChange={(event) =>
                       setPassword({ ...password, [row.id]: event.target.value })
@@ -107,7 +124,7 @@ function Queue({ role, passwordOnly = false }) {
                 </label>
               )}
               <div className="mh-inline">
-                {['UNDER_REVIEW', 'RESOLVED', 'REJECTED'].map((status) => (
+                {(decisions[row.status] ?? []).map((status) => (
                   <Button
                     key={status}
                     variant={status === 'REJECTED' ? 'secondary' : undefined}

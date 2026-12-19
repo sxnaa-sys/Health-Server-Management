@@ -1,10 +1,6 @@
 import argon2 from 'argon2';
 import { password } from './policy.js';
-import {
-  localAdminPassword,
-  loginPassword,
-  newPassword,
-} from './validation.js';
+import { loginPassword, passwordHashInput } from './validation.js';
 
 const options = {
   type: argon2.argon2id,
@@ -48,9 +44,8 @@ function hashParameters(hash) {
 
 export const supportedPasswordHash = (hash) => Boolean(hashParameters(hash));
 
-export async function hashPassword(value, { localAdmin = false } = {}) {
-  const policy = localAdmin ? localAdminPassword : newPassword;
-  return bounded(() => argon2.hash(policy.parse(value), options));
+export async function hashPassword(value) {
+  return bounded(() => argon2.hash(passwordHashInput.parse(value), options));
 }
 export function needsPasswordUpgrade(hash) {
   const p = hashParameters(hash);

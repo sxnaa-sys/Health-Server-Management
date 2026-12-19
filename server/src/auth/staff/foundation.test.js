@@ -1,7 +1,9 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Secret, TOTP } from 'otpauth';
-import { bootstrapInput, localBootstrapInput } from './bootstrap.js';
+import { AuditLog, User } from '../models.js';
+import { verifyPassword } from '../password.js';
+import { bootstrapInput, provisionFirstAdministrator } from './bootstrap.js';
 import { localAdminRequest } from './local-admin.js';
 import {
   acceptedTotpCounter,
@@ -14,8 +16,8 @@ import {
 
 const input = {
   username: 'Fixture.Admin',
-  password: 'synthetic staff passphrase',
-  confirmation: 'synthetic staff passphrase',
+  password: 'fixture8',
+  confirmation: 'fixture8',
 };
 
 describe('staff foundation', () => {
@@ -137,17 +139,59 @@ it('rejects password-only Administrator access on remote, forwarded, non-Admin a
   ).toBe(false);
 });
 
-it('permits eight characters only under the local Administrator terminal policy', () => {
+it('requires at least eight characters with a letter and a digit for Administrator provisioning', () => {
+  for (const [password, valid] of [
+    ['example8', true],
+    ['example', false],
+    ['examples', false],
+    ['12345678', false],
+    ['a8', false],
+    ['example88', true],
+  ]) {
+    expect(
+      bootstrapInput.safeParse({ ...input, password, confirmation: password })
+        .success,
+    ).toBe(valid);
+  }
+});
+
+it('hashes an eight-character defense Administrator password and keeps MFA enrollment pending', async () => {
   const short = { ...input, password: 'example8', confirmation: 'example8' };
-  expect(localBootstrapInput.safeParse(short).success).toBe(true);
-  expect(bootstrapInput.safeParse(short).success).toBe(false);
-  expect(
-    localBootstrapInput.safeParse({
-      ...short,
-      password: 'example',
-      confirmation: 'example',
-    }).success,
-  ).toBe(false);
+  const session = {};
+  const insertOne = vi.fn();
+  const connection = {
+    db: { collection: () => ({ insertOne }) },
+    transaction: (write) => write(session),
+  };
+  const existing = vi
+    .spyOn(User, 'exists')
+    .mockReturnValue({ session: async () => null });
+  const create = vi
+    .spyOn(User, 'create')
+    .mockResolvedValue([{ id: 'a'.repeat(24) }]);
+  const audit = vi.spyOn(AuditLog, 'create').mockResolvedValue([]);
+  try {
+    await provisionFirstAdministrator(short, { connection });
+    const [[account], options] = create.mock.calls[0];
+    expect(account).toMatchObject({
+      role: 'ADMIN',
+      status: 'PENDING_SETUP',
+      adminLocalOnly: false,
+    });
+    expect(await verifyPassword(account.passwordHash, short.password)).toBe(
+      true,
+    );
+    expect(options).toEqual({ session });
+    expect(insertOne).toHaveBeenCalledWith(
+      { _id: 'first-administrator' },
+      { session },
+    );
+    expect(audit).toHaveBeenCalledOnce();
+  } finally {
+    existing.mockRestore();
+    create.mockRestore();
+    audit.mockRestore();
+  }
 });
 
 it('validates a newly generated setup key using an independent RFC 6238 calculation', async () => {

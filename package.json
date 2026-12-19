@@ -14,9 +14,10 @@
   },
   "scripts": {
     "dev": "concurrently -k -n API,WEB \"npm run dev:server\" \"npm run dev:client\"",
-    "dev:defense": "MANITO_CONFIG_PROFILE=defense concurrently -k -n API,WEB \"npm run dev:server\" \"npm run dev:client\"",
-    "defense:indexes": "MANITO_CONFIG_PROFILE=defense node scripts/defense-indexes.mjs",
-    "defense:admin": "MANITO_CONFIG_PROFILE=defense STAFF_BOOTSTRAP_ALLOWED=true node scripts/create-admin.mjs",
+    "defense:indexes": "node scripts/defense-indexes.mjs",
+    "reference-data:init": "node scripts/init-reference-data.mjs",
+    "reference-data:build-psgc": "node scripts/build-psgc-catalog.mjs",
+    "defense:admin": "STAFF_BOOTSTRAP_ALLOWED=true node scripts/create-admin.mjs",
     "dev:client": "npm run dev -w client",
     "dev:server": "npm run dev -w server",
     "build": "npm run build -w client",

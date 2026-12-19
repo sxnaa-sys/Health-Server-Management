@@ -59,7 +59,7 @@ const env = parseEnv({
   ...(browserEnabled && { CLIENT_URL: browserOrigin }),
 });
 const base = '/admin/schedules';
-const password = 'Synthetic administrator test passphrase';
+const password = 'Schedul8';
 const marker = 'SYNTHETIC-LICENSE-TEST';
 await mongoose.connect(uri, {
   dbName,
@@ -210,6 +210,7 @@ try {
     await write('/admin/specialties', {
       code: 'FIXTURE_SCHEDULE',
       name: 'Synthetic specialty',
+      status: 'ACTIVE',
     }),
   );
   const specialty = data(await read('/admin/specialties')).rows[0];
@@ -505,6 +506,7 @@ try {
     await write('/admin/service-categories', {
       code: 'FIXTURE_SCHEDULE',
       name: 'Synthetic category',
+      status: 'ACTIVE',
     }),
   );
   const created = data(

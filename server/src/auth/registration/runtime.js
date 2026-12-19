@@ -8,13 +8,11 @@ import { catalogSchema } from './validation.js';
 export async function loadRegistrationCatalog(env) {
   const simulation = env.OTP_PROVIDER === 'simulation';
   const source = simulation
-    ? new URL('./simulation-places.json', import.meta.url)
+    ? new URL('../../reference-data/psgc-2026-10-12.json', import.meta.url)
     : env.REGISTRATION_CATALOG_PATH;
   const catalog = catalogSchema.parse(
     JSON.parse(await readFile(source, 'utf8')),
   );
-  if (!simulation && catalog.some(({ id }) => id.startsWith('fixture-')))
-    throw new Error('Live registration requires an approved address catalog');
   return catalog;
 }
 

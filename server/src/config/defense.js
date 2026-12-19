@@ -1,4 +1,4 @@
-export const defenseDatabaseName = 'manito_health_defense';
+export const defenseDatabaseName = 'manito_health';
 export const defenseHost = 'manitohealth.roslmia.mongodb.net';
 export const defenseReplicaSet = 'atlas-1219xm-shard-0';
 

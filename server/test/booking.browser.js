@@ -1,5 +1,9 @@
+import { inspectView } from './route-review.browser.js';
+import { inspectRoutes } from './route-review.browser.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { browserOrigin, login } from './records.browser.js';
 import { Appointment } from '../src/appointments/models.js';
 import { DoctorProfile, GuardianRelationship } from '../src/auth/models.js';
@@ -78,7 +82,62 @@ export async function exerciseBookingBrowser(browser, fixture) {
     'patient',
   );
   await go(page);
+  await inspectRoutes(page, '/patient', [
+    'dashboard',
+    'appointments',
+    'appointments/new',
+    'profile',
+    'settings',
+    'settings/security',
+    'help',
+  ]);
   await heading(page, 'My Appointments').waitFor();
+  await page
+    .getByRole('heading', { name: 'No upcoming appointments' })
+    .waitFor();
+  assert.equal(await link(page, 'Book an appointment').count(), 1);
+  assert.equal(
+    await page.getByRole('navigation', { name: 'Appointment pages' }).count(),
+    0,
+  );
+  if (process.env.MANITO_UI_REVIEW_DIR) {
+    await mkdir(process.env.MANITO_UI_REVIEW_DIR, { recursive: true });
+    for (const width of [360, 390, 768, 1024, 1366, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      const layoutWidth = await page.evaluate(() => ({
+        document: globalThis.document.documentElement.scrollWidth,
+        viewport: globalThis.innerWidth,
+      }));
+      assert(
+        layoutWidth.document <= layoutWidth.viewport,
+        `Appointment page overflows at ${width}px: ${layoutWidth.document}px`,
+      );
+      await page.screenshot({
+        path: join(
+          process.env.MANITO_UI_REVIEW_DIR,
+          `patient-appointments-empty-${width}.png`,
+        ),
+        fullPage: true,
+      });
+    }
+  }
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.getByLabel('Interface language').selectOption('fil');
+  await heading(page, 'Mga Appointment Ko').waitFor();
+  await page
+    .getByRole('heading', { name: 'Walang paparating na appointment' })
+    .waitFor();
+  assert(
+    await page.evaluate(
+      () =>
+        globalThis.document.documentElement.scrollWidth <=
+        globalThis.innerWidth,
+    ),
+    'Filipino appointment page should fit a 360-pixel viewport',
+  );
+  await page.getByLabel('Wika ng interface').selectOption('en');
+  await heading(page, 'My Appointments').waitFor();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await link(page, 'Book an appointment').click();
   await throughPreference(page, fixture);
   await page.setViewportSize({ width: 320, height: 760 });
@@ -230,6 +289,7 @@ export async function exerciseBookingBrowser(browser, fixture) {
   await carer.getByLabel('Wika ng interface').selectOption('en');
   await button(carer, 'Register a child').click();
   await carer.getByLabel('Child’s first name').fill('Synthetic');
+  await inspectView(carer, 'child-enrollment');
   await carer.getByLabel('Child’s last name').fill('Browserchild');
   await carer.getByLabel('Date of birth').fill('2018-04-12');
   await carer.getByRole('checkbox').check();
@@ -258,6 +318,16 @@ export async function exerciseBookingBrowser(browser, fixture) {
     ),
   );
   const childReference = await approveRequest(carer);
+  await inspectRoutes(
+    carer,
+    '/patient',
+    [
+      'child-appointments',
+      'child-appointments/new',
+      ['child-detail', childPath + '/' + childReference],
+    ],
+    { child: true },
+  );
   const childRecord = await Appointment.findOne({
     appointmentId: childReference,
   }).lean();

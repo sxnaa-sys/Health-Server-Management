@@ -1,3 +1,4 @@
+import { inspectView } from './route-review.browser.js';
 import assert from 'node:assert/strict';
 import { browserOrigin } from './records.browser.js';
 
@@ -41,6 +42,7 @@ export async function reportingKeyboard(browser, cookie) {
     );
     await page.waitForURL('**/admin/reports');
     await tabTo(page, tab('Overview'));
+    await inspectView(page, 'admin-reports');
     for (const name of ['Patients', 'Appointments']) {
       await page.keyboard.press('ArrowRight');
       await page.waitForFunction(

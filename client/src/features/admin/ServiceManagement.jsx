@@ -9,6 +9,8 @@ import { formatOperationalDate } from '../../utils/date-time.js';
 import { patientAdminWrite } from '../auth/login-api.js';
 import { useSession } from '../auth/SessionProvider.jsx';
 import { useRead } from './useManagementRead.js';
+import { CatalogSuggestionFields } from './CatalogSuggestionFields.jsx';
+import { serviceCategorySuggestions } from './catalog-suggestions.js';
 
 const base = '/admin/services';
 const categories = '/admin/service-categories';
@@ -339,6 +341,7 @@ function useDirectoryFilters({ path, service, revision = 0 }) {
   );
   const result = useRead(query(path, filters), revision);
   const fieldsKey = JSON.stringify({ ...filters, page: undefined });
+  const taxonomy = path === categories;
   const change = (data) =>
     set(Object.fromEntries(Object.entries(data).filter(([, value]) => value)));
   return {
@@ -348,7 +351,10 @@ function useDirectoryFilters({ path, service, revision = 0 }) {
     go: (page) => change({ ...filters, page }),
     controls: (
       <>
-        <nav className="mh-inline" aria-label={c('scope')}>
+        <nav
+          className={`mh-inline ${taxonomy ? 'admin-taxonomy-scope' : ''}`}
+          aria-label={c('scope')}
+        >
           <Button
             aria-pressed={!archived}
             onClick={() => change({ ...filters, scope: '', page: '' })}
@@ -364,7 +370,7 @@ function useDirectoryFilters({ path, service, revision = 0 }) {
         </nav>
         <form
           key={fieldsKey}
-          className="mh-stack my-3"
+          className={`mh-stack my-3 ${taxonomy ? 'admin-taxonomy-filter' : ''}`}
           onSubmit={(event) => {
             event.preventDefault();
             const { categoryId, ...values } = Object.fromEntries(
@@ -377,7 +383,7 @@ function useDirectoryFilters({ path, service, revision = 0 }) {
             });
           }}
         >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <Input
               name="search"
               label={c('search')}
@@ -410,7 +416,9 @@ function useDirectoryFilters({ path, service, revision = 0 }) {
               <FilterCategory id={filters.category} />
             </details>
           )}
-          <div className="mh-inline">
+          <div
+            className={`mh-inline ${taxonomy ? 'admin-taxonomy-filter-actions' : ''}`}
+          >
             <Button type="submit">{c('filter')}</Button>
             <Button
               onClick={() => change({ scope: archived ? 'archived' : '' })}
@@ -596,14 +604,20 @@ function CategoryDirectory() {
   };
   const fields = (row) => (
     <>
-      {!row && <Input name="code" label={c('code')} maxLength={40} required />}
-      <Input
-        name="name"
-        label={c('name')}
-        value={row?.name}
-        maxLength={120}
-        required
-      />
+      {row ? (
+        <Input
+          name="name"
+          label={c('name')}
+          value={row.name}
+          maxLength={120}
+          required
+        />
+      ) : (
+        <CatalogSuggestionFields
+          c={c}
+          suggestions={serviceCategorySuggestions}
+        />
+      )}
       <Input
         name="description"
         label={c('description')}
@@ -614,7 +628,7 @@ function CategoryDirectory() {
       <Select
         name="status"
         label={c('status')}
-        value={row?.status ?? 'ACTIVE'}
+        value={row?.status ?? 'INACTIVE'}
         options={statuses.map((value) => [value, c(value)])}
       />
     </>
@@ -633,23 +647,26 @@ function CategoryDirectory() {
       {saved && <p role="status">{c('saved')}</p>}
       <SectionCard
         title={c(archived ? 'archivedCategories' : 'categoriesTitle')}
+        className="admin-taxonomy-card"
         key={revision}
       >
-        <Mutation
-          label={c('addCategory')}
-          form
-          done={done}
-          disabled={!ready}
-          action={(data) =>
-            patientAdminWrite(categories, {
-              code: data.get('code'),
-              ...detail(data),
-            })
-          }
-        >
-          {fields()}
-        </Mutation>
-        {controls}
+        <div className="admin-taxonomy-controls">
+          <Mutation
+            label={c('addCategory')}
+            form
+            done={done}
+            disabled={!ready}
+            action={(data) =>
+              patientAdminWrite(categories, {
+                code: data.get('code'),
+                ...detail(data),
+              })
+            }
+          >
+            {fields()}
+          </Mutation>
+          {controls}
+        </div>
         <Result state={result}>
           {(data) => (
             <>

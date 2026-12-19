@@ -9,7 +9,6 @@ import { Writable } from 'node:stream';
 import { stdin, stdout } from 'node:process';
 import {
   bootstrapInput,
-  localBootstrapInput,
   BootstrapUnavailable,
   provisionFirstAdministrator,
   recoverAdministratorPassword,
@@ -78,15 +77,15 @@ async function main() {
       return;
     input = {
       username: await ask('Username: '),
-      password: await secret('Password: '),
+      password: await secret(
+        'Password (at least 8 characters with a letter and a number): ',
+      ),
       confirmation: await secret('Confirm password: '),
     };
   } finally {
     terminal.close();
   }
-  const parsed = (localOnly ? localBootstrapInput : bootstrapInput).safeParse(
-    input,
-  );
+  const parsed = bootstrapInput.safeParse(input);
   if (!parsed.success) {
     const fields = [...new Set(parsed.error.issues.map(({ path }) => path[0]))];
     throw new Error(`Invalid provisioning fields: ${fields.join(', ')}`);
@@ -102,9 +101,7 @@ async function main() {
     )
       throw new Error('Defense target is not ready');
     if (recovery) {
-      await recoverAdministratorPassword(input, {
-        allowLocalPassword: localOnly,
-      });
+      await recoverAdministratorPassword(input);
       stdout.write(
         'Administrator password reset. Previous sessions revoked.\n',
       );
@@ -117,10 +114,6 @@ async function main() {
       );
     }
   } catch (error) {
-    if (recovery && error.name === 'ZodError')
-      throw new Error(
-        'This Administrator account requires a password of at least 15 characters.',
-      );
     if (error instanceof BootstrapUnavailable || error?.code === 11000)
       throw new Error(
         recovery

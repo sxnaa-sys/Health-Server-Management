@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { normalizePhilippineMobile } from '@manito/shared';
+import {
+  normalizePhilippineMobile,
+  passwordChecks,
+  ROLES,
+} from '@manito/shared';
 import { roles, statuses, password } from './policy.js';
 
 export const objectId = z.string().regex(/^[a-f0-9]{24}$/i);
@@ -11,13 +15,20 @@ export const loginPassword = z
   .string()
   .min(1)
   .refine((value) => codePoints(value) <= 1024);
-const passwordWithMinimum = (minimum) =>
-  z.string().refine((value) => {
-    const length = codePoints(value);
-    return length >= minimum && length <= password.max && /\S/u.test(value);
-  });
-export const newPassword = passwordWithMinimum(password.min);
-export const localAdminPassword = passwordWithMinimum(8);
+// The hash helper also accepts internal authentication secrets.
+export const passwordHashInput = z
+  .string()
+  .refine(
+    (value) => codePoints(value) <= password.hashInputMax && /\S/u.test(value),
+  );
+const passwordForRole = (role) =>
+  z
+    .string()
+    .refine((value) =>
+      Object.values(passwordChecks(value, role)).every(Boolean),
+    );
+export const newPassword = passwordForRole();
+export const administratorPassword = passwordForRole(ROLES.ADMIN);
 export const mobile = z
   .string()
   .max(40)

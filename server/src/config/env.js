@@ -200,12 +200,7 @@ const schema = z
         message: 'Invalid authentication configuration',
       });
     const defense = defenseEnabled(env);
-    if (
-      (env.DEFENSE_MODE === 'true' ||
-        env.MONGODB_DB_NAME === defenseDatabaseName) &&
-      !defense
-    )
-      requireSetting('DEFENSE_MODE');
+    if (env.DEFENSE_MODE === 'true' && !defense) requireSetting('DEFENSE_MODE');
     if (
       env.GUARDIAN_REVIEW_ENABLED === 'true' &&
       !staffWorkflowEnvironment(env)
@@ -330,7 +325,9 @@ const schema = z
       if (env.OTP_PROVIDER === 'simulation') {
         if (
           env.NODE_ENV !== 'development' ||
-          (env.MONGODB_DB_NAME !== 'manito_health_registration_dev' && !defense)
+          (env.MONGODB_DB_NAME !== 'manito_health_registration_dev' &&
+            env.MONGODB_DB_NAME !== 'manito_health' &&
+            !defense)
         )
           requireSetting('MONGODB_DB_NAME');
       } else {
@@ -382,18 +379,11 @@ export function parseEnv(input) {
 
 export function loadEnv() {
   config({
-    path: fileURLToPath(
-      new URL(
-        process.env.MANITO_CONFIG_PROFILE === 'defense'
-          ? '../../.env.defense'
-          : '../../.env',
-        import.meta.url,
-      ),
-    ),
+    path: fileURLToPath(new URL('../../.env', import.meta.url)),
     quiet: true,
   });
   const env = parseEnv(process.env);
-  if (process.env.MANITO_CONFIG_PROFILE === 'defense' && !defenseEnabled(env))
+  if (env.DEFENSE_MODE === 'true' && !defenseEnabled(env))
     throw new Error('Invalid environment settings: DEFENSE_MODE');
   return env;
 }

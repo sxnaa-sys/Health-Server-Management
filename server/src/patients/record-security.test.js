@@ -63,9 +63,10 @@ describe('patient record security contracts', () => {
       lastName: 'Profile',
       dateOfBirth: '1990-01-01',
       address: {
-        province: 'Fixture',
-        municipality: 'Fixture',
-        barangay: 'Fixture',
+        region: '0500000000',
+        province: '0500500000',
+        municipality: '0500511000',
+        barangay: '0500511001',
       },
     };
     expect(administrativeInput.safeParse(input).success).toBe(true);

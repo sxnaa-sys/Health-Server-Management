@@ -50,6 +50,7 @@ import {
   createInvitations,
   invitationInput,
   invitationAcceptance,
+  invitationRegeneration,
   invitationRevocation,
   invitationConflict,
 } from './staff/invitations.js';
@@ -296,6 +297,10 @@ export async function createLoginRoutes({
     delete res.locals.validated.body.currentPassword;
     next();
   };
+  const invitationMfaProof = (req, res, next) =>
+    hasRecentStaffMfa(req.session.auth, clock())
+      ? next()
+      : failure(res, 403, 'MFA_REQUIRED');
   mountAppointmentAvailability(router, {
     authenticated,
     env,
@@ -501,7 +506,7 @@ export async function createLoginRoutes({
   );
 
   if (staffFlow) {
-    const invitations = createInvitations({ env, clock, audit });
+    const invitations = createInvitations({ env, clock });
     const adminOnly = [...authenticated, authorize('ADMIN')];
     router.get(
       '/staff/overview',
@@ -550,7 +555,7 @@ export async function createLoginRoutes({
       '/staff/invitations',
       validateRequest('query', empty),
       ...adminOnly,
-      async (_req, res) => success(res, await invitations.list()),
+      async (req, res) => success(res, await invitations.list(req)),
     );
     router.post(
       '/staff/invitations',
@@ -558,7 +563,7 @@ export async function createLoginRoutes({
       ...adminOnly,
       invitationRate,
       validateRequest('body', invitationInput),
-      managementProof,
+      invitationMfaProof,
       async (req, res) => {
         try {
           return success(
@@ -570,6 +575,22 @@ export async function createLoginRoutes({
             return failure(res, 409, 'INVITATION_UNAVAILABLE');
           throw error;
         }
+      },
+    );
+    router.post(
+      '/staff/invitations/regenerate',
+      validateRequest('query', empty),
+      ...adminOnly,
+      invitationRate,
+      validateRequest('body', invitationRegeneration),
+      invitationMfaProof,
+      async (req, res) => {
+        const result = await invitations.regenerate(
+          req,
+          res.locals.validated.body,
+        );
+        if (result.code) return failure(res, 409, result.code);
+        return success(res, result);
       },
     );
     router.post(

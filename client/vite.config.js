@@ -6,17 +6,11 @@ import tailwindcss from '@tailwindcss/vite';
 const serverDirectory = fileURLToPath(new URL('../server/', import.meta.url));
 
 export default defineConfig(({ command, mode }) => {
-  const defense =
-    command === 'serve' &&
-    mode === 'development' &&
-    process.env.MANITO_CONFIG_PROFILE === 'defense';
+  const defense = command === 'serve' && mode === 'development';
   // Loading the server environment can override Vite's build mode.
   const { PORT = '5000', CLIENT_URL = 'http://127.0.0.1:5174' } =
     command === 'serve' && mode === 'development'
-      ? loadEnv(defense ? 'defense' : mode, serverDirectory, [
-          'PORT',
-          'CLIENT_URL',
-        ])
+      ? loadEnv(mode, serverDirectory, ['PORT', 'CLIENT_URL'])
       : {};
   return {
     define: { 'import.meta.env.VITE_MANITO_DEFENSE': JSON.stringify(defense) },

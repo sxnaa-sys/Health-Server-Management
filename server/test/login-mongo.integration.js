@@ -60,7 +60,7 @@ try {
     (await agent.get('/api/auth/csrf').expect(200)).body.data.csrfToken;
   const credentials = {
     identifier: '0917 000 0961',
-    password: 'fictional password for sign-in integration',
+    password: 'SigninA8',
   };
   const initial = await browser.get('/api/auth/registration').expect(200);
   const preCookie = initial.headers['set-cookie'][0].split(';')[0];
@@ -78,9 +78,10 @@ try {
         dateOfBirth: '1990-01-01',
       },
       address: {
-        province: 'fixture-province-a',
-        municipality: 'fixture-town-a',
-        barangay: 'fixture-village-a',
+        region: '0500000000',
+        province: '0500500000',
+        municipality: '0500511000',
+        barangay: '0500511001',
       },
       privacy: true,
       terms: true,

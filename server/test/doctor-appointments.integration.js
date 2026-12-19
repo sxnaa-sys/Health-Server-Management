@@ -1,3 +1,4 @@
+import { inspectRoutes } from './route-review.browser.js';
 import { installSyntheticNotificationIndexes } from '../src/notifications/indexes.js';
 import { AppointmentNotificationEvent } from '../src/notifications/models.js';
 import { AppointmentReminder } from '../src/notifications/reminder-model.js';
@@ -105,10 +106,26 @@ const api = '/api/auth';
 const staffPath = '/doctor/appointments';
 const consultPath = '/doctor/consultations';
 const patientPath = '/patient/appointments';
-const password = 'Synthetic doctor appointment password';
+const password = 'DoctorA8';
 const username = 'doctor-appointments.admin';
 const privateNote = 'SYNTHETIC_PRIVATE_APPOINTMENT_NOTE';
 const clinicalMarker = 'SYNTHETIC_PRIVATE_CLINICAL_DOCUMENTATION';
+async function captureAppointmentUi(page, name) {
+  if (!process.env.MANITO_UI_REVIEW_DIR) return;
+  const { mkdir } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  await mkdir(process.env.MANITO_UI_REVIEW_DIR, { recursive: true });
+  await page.screenshot({
+    path: join(process.env.MANITO_UI_REVIEW_DIR, name + '-desktop.png'),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: join(process.env.MANITO_UI_REVIEW_DIR, name + '-mobile.png'),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1280, height: 850 });
+}
 const raw = (row) => String(row._id);
 const instant = (date, minute) =>
   +toUtcInterval(date, { start: minute, end: minute + 1 }).start;
@@ -239,7 +256,6 @@ try {
         username,
         firstName: 'Synthetic',
         lastName: 'Clinician ' + n,
-        currentPassword: password,
       }),
     );
     const token = new URLSearchParams(new URL(invite.link).hash.slice(1)).get(
@@ -440,9 +456,25 @@ try {
       await page
         .getByRole('heading', { name: 'Assigned appointment overview' })
         .waitFor();
+      assert.equal(await page.locator('nav a[aria-current="page"]').count(), 1);
       await page
         .getByText('Today’s assigned appointments', { exact: true })
         .waitFor();
+      await captureAppointmentUi(page, 'doctor-appointments-overview');
+      await inspectRoutes(
+        page,
+        '/doctor',
+        [
+          'dashboard',
+          'appointments',
+          'appointments/daily',
+          'appointments/weekly',
+          'appointments/unfinished',
+          ['detail', staffPath + '/' + primary.appointmentId],
+          ['unassigned', staffPath + '/' + outsider.appointmentId],
+        ],
+        { agendaDate: day },
+      );
       await page
         .getByRole('navigation', { name: 'Staff navigation' })
         .getByRole('link', { name: 'Appointments', exact: true })
@@ -451,15 +483,55 @@ try {
       await page
         .getByLabel('Appointment reference, Patient name or ID')
         .fill(primary.appointmentId);
+      const controlStyles = await page
+        .locator('input:not([type="hidden"]), select, textarea')
+        .evaluateAll((controls) =>
+          controls.map((control) => {
+            const style = globalThis.getComputedStyle(control);
+            const wrapper = control.closest('.mh-input-wrap, .language');
+            const wrapperStyle = wrapper
+              ? globalThis.getComputedStyle(wrapper)
+              : null;
+            return {
+              borderWidth: parseFloat(style.borderTopWidth),
+              borderStyle: style.borderTopStyle,
+              background: style.backgroundColor,
+              wrapperBorderWidth: wrapperStyle
+                ? parseFloat(wrapperStyle.borderTopWidth)
+                : 0,
+              wrapperBackground: wrapperStyle?.backgroundColor,
+              height: control.getBoundingClientRect().height,
+            };
+          }),
+        );
+      assert(controlStyles.length > 0);
+      for (const style of controlStyles) {
+        assert(style.borderWidth >= 1);
+        assert.notEqual(style.borderStyle, 'none');
+        assert(
+          style.background !== 'rgba(0, 0, 0, 0)' ||
+            (style.wrapperBorderWidth >= 1 &&
+              style.wrapperBackground !== 'rgba(0, 0, 0, 0)'),
+          JSON.stringify(controlStyles),
+        );
+        assert(style.height >= 40);
+      }
       await button('Apply filters').click();
       await page.getByText('1 matching appointment', { exact: true }).waitFor();
+      await captureAppointmentUi(page, 'doctor-appointments-directory');
       await page.goto(browserOrigin + staffPath + '/' + pending.appointmentId);
       await page
         .getByText('This assigned appointment is unavailable.', { exact: true })
         .waitFor();
       await link('Daily schedule').click();
       await page.getByLabel('Manila date').fill(day);
+      await link(primary.appointmentId).waitFor();
+      await captureAppointmentUi(page, 'doctor-appointments-daily');
       await link(primary.appointmentId).click();
+      await page
+        .getByRole('heading', { name: primary.appointmentId })
+        .waitFor();
+      await captureAppointmentUi(page, 'doctor-appointments-detail');
       assert.equal(await button('Complete appointment').count(), 0);
       const start = button('Start consultation');
       await start.focus();
@@ -573,10 +645,24 @@ try {
           ),
         );
       }
-      await page.getByLabel('Interface language').selectOption('fil');
+      await page.locator('.language select').selectOption('fil');
       await page
         .getByRole('heading', { name: 'Lingguhang kalendaryo' })
         .waitFor();
+      await captureAppointmentUi(page, 'doctor-appointments-weekly-fil');
+      await page.locator('.language select').selectOption('en');
+      await link('Unfinished consultations').click();
+      await page
+        .getByRole('heading', { name: 'Unfinished consultations' })
+        .waitFor();
+      await captureAppointmentUi(page, 'doctor-appointments-unfinished');
+      await page.locator('.language select').selectOption('fil');
+      await page
+        .getByRole('heading', {
+          name: 'Mga hindi pa natatapos na konsultasyon',
+        })
+        .waitFor();
+      await captureAppointmentUi(page, 'doctor-appointments-unfinished-fil');
       await page.goto(browserOrigin + staffPath + '/' + outsider.appointmentId);
       await page
         .getByText('Hindi makuha ang nakatalagang appointment na ito.', {
@@ -751,6 +837,7 @@ try {
     let otherDoctorSession = await staffLogin(secondDoctor);
     await get(admin, staffPath).expect(403);
     await get(doctor, staffPath).expect(503);
+    await get(doctor, staffPath + '/options').expect(503);
     await Appointment.collection.createIndex(
       { doctorId: 1, 'scheduled.start': -1, _id: -1 },
       { sparse: true },
@@ -760,9 +847,14 @@ try {
       'doctorId_1_scheduled.start_-1__id_-1',
     );
     await installSyntheticDoctorAppointmentIndexes(db);
+    assert.deepEqual(
+      result(await get(doctor, staffPath + '/options')).services,
+      [{ id: raw(service), name: service.name }],
+    );
     await get(doctor, staffPath + '?search[$gt]=test').expect(400);
     await get(doctor, staffPath + '?status=PENDING_APPROVAL').expect(400);
     await get(doctor, staffPath + '?page=51').expect(400);
+    // Unassigned and out-of-scope appointment details intentionally return 404.
     await read(doctor, outsider).expect(404);
     await read(doctor, pending).expect(404);
     await read(otherDoctorSession, primary, '/history').expect(404);

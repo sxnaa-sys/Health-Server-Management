@@ -1,12 +1,11 @@
-# Test registration locally
+# Development OTP testing
 
-1. From the project root run `npm install`. Use your existing Atlas URI or a local transaction-capable replica set. Simulation uses the separate database `manito_health_registration_dev`. Your normal `manito_health` namespace stays separate. The Atlas database user needs permission on the simulation namespace.
-2. Generate two different secrets. Run `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` separately for each value. Keep them in the ignored `server/.env` and keep the existing URI private.
-3. Set `NODE_ENV=development`, `REGISTRATION_ENABLED=true`, `OTP_PROVIDER=simulation`, `MONGODB_DB_NAME=manito_health_registration_dev`, `CLIENT_URL=http://localhost:5173`, `SESSION_SECRET` and `OTP_HMAC_SECRET`. No Twilio credentials are needed. Start the app with `npm run dev`.
-4. Open `http://localhost:5173/register` from the public site. Choose **Register for myself** or the guardian option. Use fictional names, a qualifying date of birth and a designated synthetic mobile number. Choose the fixture address, use a passphrase of at least 15 characters, review and check both acknowledgments. For guardian enrollment, enter the minor's information and acknowledge the guardian request separately.
-5. Select **Continue to verification**. The current backend-generated code appears in the development panel. Select **Copy code**, paste it into the six-digit input including any leading zeros, and select **Verify code**. The completion screen confirms simulated activation. No SMS is delivered or login started.
-6. To confirm persistence, open your connected Atlas database in Compass or Atlas Data Explorer, choose `manito_health_registration_dev`, and review safe fields in `users`, `patients`, and for guardians `guardian_relationships`. Check role PATIENT, status ACTIVE and verification provider simulation. The guardian link should be PENDING_REVIEW and the minor profile should have no account ID. Avoid copying full contact values, hashes or session data.
+Registration OTP is simulation-only. Automated registration and authentication coverage runs against isolated loopback MongoDB test databases; it does not use Atlas `manito_health` or create demonstration records in the application database.
 
-After an expiry, wait for the cooldown and select **Resend code**. Use only the new panel code associated with the current challenge. For a mismatch, check that the code was copied from the same browser context and retained all six digits. A particular contact may be reserved or already used. Use an unused synthetic test contact or resume the original browser context. To fix the contact, select **Restart registration or correct mobile number** and re-enter the form. Keep the browser session when refreshing. The simulator codes live in ephemeral process memory, so after a backend restart you may need to request a new one. `/dev/auth` still links to the older, purely visual enrollment preview.
+Start the dedicated `manitoTest` replica set, then run:
 
-After successful activation, follow [Patient login and logout](LOGIN_WORKFLOW.md) to enable and test simulated enrollment provenance on the designated development database.
+```sh
+MANITO_TEST_MONGO_PORT=27563 npm run test:integration
+```
+
+Use the configured loopback port. The tests cover OTP issuance, throttling, retries, expiry, concurrent consumption, replay rejection, and account activation. Simulated codes remain in the guarded test/browser workflow; actual SMS delivery is disabled. Do not configure a legacy registration database or place test settings in `server/.env`.

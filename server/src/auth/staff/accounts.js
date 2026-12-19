@@ -118,6 +118,8 @@ export const listStaffAudit = () =>
       $in: [
         'ADMIN_PROVISIONED',
         'DOCTOR_INVITATION',
+        'DOCTOR_INVITATIONS_VIEWED',
+        'DOCTOR_INVITATION_LINK_REGENERATED',
         'DOCTOR_INVITATION_REVOKED',
         'DOCTOR_INVITATION_ACCEPTED',
         'ACCOUNT_SUSPENDED',

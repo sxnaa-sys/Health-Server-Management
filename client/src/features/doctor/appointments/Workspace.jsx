@@ -3,6 +3,12 @@ import { Link, NavLink } from 'react-router';
 import { Button } from '../../../components/Button.jsx';
 import { SectionCard } from '../../../components/Card.jsx';
 import {
+  Alert,
+  EmptyState,
+  ErrorState,
+  LoadingIndicator,
+} from '../../../components/feedback/Feedback.jsx';
+import {
   operationalCalendarDate,
   shiftDate,
 } from '../../../utils/date-time.js';
@@ -32,18 +38,18 @@ function useRefresh() {
 }
 function Result({ state, refresh, children }) {
   const { c, error } = useAppointmentCopy();
-  if (state.error)
+  if (state.error) {
     return (
-      <div className="mh-stack" role="alert">
-        <p>{error(state.error)}</p>
-        {refresh && (
-          <div>
-            <Button onClick={refresh}>{c('retry')}</Button>
-          </div>
-        )}
-      </div>
+      <ErrorState
+        title={c('loadError')}
+        description={error(state.error)}
+        primaryAction={
+          refresh && <Button onClick={refresh}>{c('retry')}</Button>
+        }
+      />
     );
-  if (!state.data) return <p role="status">{c('loading')}</p>;
+  }
+  if (!state.data) return <LoadingIndicator label={c('loading')} />;
   return children(state.data);
 }
 
@@ -62,7 +68,7 @@ export function DoctorAppointmentMetrics() {
             <p className="text-small mb-3">
               {c('countsScope', { date: date(data.date) })}
             </p>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+            <dl className="doctor-appointment-metrics">
               {['today', 'confirmed', 'inProgress', 'completed', 'review'].map(
                 (field) => (
                   <div
@@ -93,9 +99,14 @@ export function DoctorAppointmentMetrics() {
   );
 }
 
-function AppointmentRows({ rows }) {
+function AppointmentRows({ rows, emptyDay = false }) {
   const { c, status, instant, time } = useAppointmentCopy();
-  if (!rows.length) return <p>{c('empty')}</p>;
+  if (!rows.length)
+    return emptyDay ? (
+      <p className="doctor-appointment-day-empty text-small text-muted">
+        {c('emptyDay')}
+      </p>
+    ) : null;
   return (
     <ul className="grid gap-3 md:grid-cols-2">
       {rows.map((row) => (
@@ -137,7 +148,7 @@ function Agenda({ mode }) {
   );
   return (
     <SectionCard title={c(mode)} description={c('agendaHelp')}>
-      <div className="flex flex-wrap items-end gap-2 mb-4">
+      <div className="doctor-appointment-date-toolbar">
         <Input
           label={c('date')}
           type="date"
@@ -157,37 +168,43 @@ function Agenda({ mode }) {
         </Button>
       </div>
       <Result state={state} refresh={refresh}>
-        {(data) => (
-          <div className="grid gap-3">
-            {Array.from({ length: days }, (_, index) => {
-              const current = shiftDate(data.from, index);
-              return (
-                <section
-                  key={current}
-                  aria-label={date(current)}
-                  className="border-b border-border pb-3"
-                >
-                  <h3 className="font-semibold mb-2">{date(current)}</h3>
-                  <AppointmentRows
-                    rows={data.rows.filter(
-                      (row) => row.scheduled.date === current,
-                    )}
-                  />
-                </section>
-              );
-            })}
-          </div>
-        )}
+        {(data) =>
+          data.rows.length ? (
+            <div className="doctor-appointment-days">
+              {Array.from({ length: days }, (_, index) => {
+                const current = shiftDate(data.from, index);
+                return (
+                  <section
+                    key={current}
+                    aria-label={date(current)}
+                    className="doctor-appointment-day"
+                  >
+                    <h3>{date(current)}</h3>
+                    <AppointmentRows
+                      rows={data.rows.filter(
+                        (row) => row.scheduled.date === current,
+                      )}
+                      emptyDay
+                    />
+                  </section>
+                );
+              })}
+            </div>
+          ) : (
+            <EmptyState title={c('emptyTitle')} description={c('empty')} />
+          )
+        }
       </Result>
     </SectionCard>
   );
 }
 
 function Directory({ unfinished }) {
-  const { c, status } = useAppointmentCopy();
+  const { c, status, error } = useAppointmentCopy();
   const [filters, setFilters] = useState({});
   const [page, setPage] = useState(1);
   const [form, reset] = useState(0);
+  const [service, setService] = useState('');
   const { revision, refresh } = useRefresh();
   const options = useRead(!unfinished && root + '/options', revision, {
     abortable: true,
@@ -209,88 +226,118 @@ function Directory({ unfinished }) {
       {!unfinished && (
         <form
           key={form}
-          className="mh-stack mb-4"
+          className="doctor-appointment-filter-form"
           onSubmit={(event) => {
             event.preventDefault();
-            setFilters(Object.fromEntries(new FormData(event.currentTarget)));
+            setFilters({
+              ...Object.fromEntries(new FormData(event.currentTarget)),
+              service,
+            });
             setPage(1);
           }}
         >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <Input name="search" label={c('search')} maxLength={100} />
-            <Input name="from" label={c('from')} type="date" />
-            <Input name="until" label={c('until')} type="date" />
-            <Select
-              name="status"
-              label={c('status')}
-              empty={c('all')}
-              options={statuses.map((value) => [value, status(value)])}
-            />
-            <Select
-              name="service"
-              label={c('service')}
-              empty={c('all')}
-              options={(options.data?.services ?? []).map(({ id, name }) => [
-                id,
-                name,
-              ])}
-            />
-            <Select
-              name="review"
-              label={c('review')}
-              empty={c('all')}
-              options={['yes', 'no'].map((value) => [value, c(value)])}
-            />
-            <Select
-              name="sort"
-              label={c('sort')}
-              options={['recent', 'time'].map((value) => [value, c(value)])}
-            />
-          </div>
-          {options.error && <p role="alert">{c('optionsUnavailable')}</p>}
-          {options.data?.capped && <p>{c('optionsCapped')}</p>}
-          <div className="mh-inline">
-            <Button type="submit">{c('apply')}</Button>
-            <Button
-              onClick={() => {
-                reset(form + 1);
-                setFilters({});
-                setPage(1);
-              }}
-            >
-              {c('reset')}
-            </Button>
-          </div>
+          <fieldset className="doctor-appointment-filter-group">
+            <legend>{c('filters')}</legend>
+            <div className="doctor-appointment-filter-grid">
+              <Input name="search" label={c('search')} maxLength={100} />
+              <Input name="from" label={c('from')} type="date" />
+              <Input name="until" label={c('until')} type="date" />
+              <Select
+                name="status"
+                label={c('status')}
+                empty={c('all')}
+                options={statuses.map((value) => [value, status(value)])}
+              />
+              <Select
+                name="service"
+                label={c('service')}
+                empty={c('all')}
+                disabled={!options.data}
+                value={service}
+                onChange={(event) => setService(event.target.value)}
+                options={(options.data?.services ?? []).map(({ id, name }) => [
+                  id,
+                  name,
+                ])}
+              />
+              <Select
+                name="review"
+                label={c('review')}
+                empty={c('all')}
+                options={['yes', 'no'].map((value) => [value, c(value)])}
+              />
+              <Select
+                name="sort"
+                label={c('sort')}
+                options={['recent', 'time'].map((value) => [value, c(value)])}
+              />
+            </div>
+            {options.error && (
+              <Alert
+                variant="error"
+                title={c('optionsUnavailable')}
+                description={error(options.error)}
+                action={<Button onClick={refresh}>{c('retry')}</Button>}
+                announce
+              />
+            )}
+            {options.data?.capped && (
+              <p className="text-small text-muted">{c('optionsCapped')}</p>
+            )}
+            <div className="mh-inline doctor-appointment-filter-actions">
+              <Button variant="primary" type="submit">
+                {c('apply')}
+              </Button>
+              <Button
+                onClick={() => {
+                  reset(form + 1);
+                  setService('');
+                  setFilters({});
+                  setPage(1);
+                }}
+              >
+                {c('reset')}
+              </Button>
+            </div>
+          </fieldset>
         </form>
       )}
       <Result state={state} refresh={refresh}>
         {(data) => (
-          <>
+          <div className="doctor-appointment-results">
             <p className="mb-2" role="status">
               {c('results', { count: data.total })}
             </p>
-            <AppointmentRows rows={data.rows} />
-            <div className="mh-inline mt-3">
-              <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
-                {c('previous')}
-              </Button>
-              <span>{c('page', { page })}</span>
-              <Button
-                disabled={!data.hasNext}
-                onClick={() => setPage(page + 1)}
+            {data.rows.length ? (
+              <AppointmentRows rows={data.rows} />
+            ) : (
+              <EmptyState title={c('emptyTitle')} description={c('empty')} />
+            )}
+            {(data.page > 1 || data.hasNext) && (
+              <nav
+                className="mh-pagination doctor-appointment-pagination"
+                aria-label={c('pagination')}
               >
-                {c('next')}
-              </Button>
-            </div>
+                {data.page > 1 && (
+                  <Button onClick={() => setPage(page - 1)}>
+                    {c('previous')}
+                  </Button>
+                )}
+                <span aria-live="polite">{c('page', { page })}</span>
+                {data.hasNext && (
+                  <Button onClick={() => setPage(page + 1)}>{c('next')}</Button>
+                )}
+              </nav>
+            )}
             {data.capped && <p>{c('narrow')}</p>}
-          </>
+          </div>
         )}
       </Result>
     </SectionCard>
   );
 }
 
-function History({ path, revision }) {
+function History({ path, revision, refresh }) {
   const { c, status, instant, event, time } = useAppointmentCopy();
   const [page, setPage] = useState(1);
   const state = useRead(path + '/history?page=' + page, revision, {
@@ -298,7 +345,7 @@ function History({ path, revision }) {
   });
   return (
     <SectionCard title={c('history')}>
-      <Result state={state}>
+      <Result state={state} refresh={refresh}>
         {(data) => (
           <>
             {!data.rows.length && <p>{c('emptyHistory')}</p>}
@@ -328,18 +375,19 @@ function History({ path, revision }) {
                 </li>
               ))}
             </ol>
-            <div className="mh-inline mt-3">
-              <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
-                {c('previous')}
-              </Button>
-              <span>{c('page', { page })}</span>
-              <Button
-                disabled={!data.hasNext}
-                onClick={() => setPage(page + 1)}
-              >
-                {c('next')}
-              </Button>
-            </div>
+            {(page > 1 || data.hasNext) && (
+              <nav className="mh-pagination" aria-label={c('pagination')}>
+                {page > 1 && (
+                  <Button onClick={() => setPage(page - 1)}>
+                    {c('previous')}
+                  </Button>
+                )}
+                <span aria-live="polite">{c('page', { page })}</span>
+                {data.hasNext && (
+                  <Button onClick={() => setPage(page + 1)}>{c('next')}</Button>
+                )}
+              </nav>
+            )}
           </>
         )}
       </Result>
@@ -354,7 +402,23 @@ function Detail({ reference }) {
   const [lost, setLost] = useState();
   const path = root + '/' + reference;
   const state = useRead(path, revision, { abortable: true });
-  if (lost) return <p role="alert">{error(lost)}</p>;
+  if (lost)
+    return (
+      <ErrorState
+        title={c('loadError')}
+        description={error(lost)}
+        primaryAction={
+          <Button
+            onClick={() => {
+              setLost(undefined);
+              refresh();
+            }}
+          >
+            {c('retry')}
+          </Button>
+        }
+      />
+    );
   return (
     <>
       {notice && <p role="status">{c('saved')}</p>}
@@ -366,7 +430,7 @@ function Detail({ reference }) {
               description={c('manila')}
               actions={<Button onClick={refresh}>{c('refresh')}</Button>}
             >
-              <dl className="grid gap-3 sm:grid-cols-2 break-words">
+              <dl className="doctor-appointment-facts">
                 <div>
                   <dt className="font-semibold">{c('patient')}</dt>
                   <dd>
@@ -468,7 +532,7 @@ function Detail({ reference }) {
                 ))}
               </div>
             </SectionCard>
-            <History path={path} revision={revision} />
+            <History path={path} revision={revision} refresh={refresh} />
           </>
         )}
       </Result>
@@ -481,14 +545,17 @@ export default function DoctorAppointmentWorkspace({ view }) {
   const section = view.split('/')[1];
   return (
     <>
-      <nav className="mh-inline" aria-label={c('title')}>
+      <nav
+        className="doctor-appointment-tabs"
+        aria-label={c('title')}
+        role="navigation"
+      >
         {['directory', 'daily', 'weekly', 'unfinished'].map((item) => (
           <NavLink
             key={item}
             end
             to={root + (item === 'directory' ? '' : '/' + item)}
-            className="action"
-            data-variant="outline"
+            className="action doctor-appointment-tab"
           >
             {c(item)}
           </NavLink>

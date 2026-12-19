@@ -4,7 +4,11 @@ import {
   PhilippinePhoneInput,
   TextInput,
 } from '../../components/forms/Fields.jsx';
-import { Checkbox, Select } from '../../components/forms/Selection.jsx';
+import {
+  Checkbox,
+  SearchableSelect,
+  Select,
+} from '../../components/forms/Selection.jsx';
 import { Button } from '../../components/Button.jsx';
 import { Dialog } from '../../components/overlays/Overlays.jsx';
 import {
@@ -114,34 +118,78 @@ export function PhilippineAddressFields({
   places,
 }) {
   const { t } = useTranslation();
-  const { cities, barangays } = addressOptions(
+  const geo = addressOptions(
     places,
+    values[prefix + 'region'],
     values[prefix + 'province'],
     values[prefix + 'municipality'],
   );
-  const levels = [
-    ['province', places],
-    ['municipality', cities],
-    ['barangay', barangays],
-  ];
+  const modern = !Array.isArray(places);
+  const regions = modern ? geo.regions : [];
+  const levels = modern
+    ? [
+        ['region', regions, true],
+        ...(geo.provinces.length
+          ? [['province', geo.provinces, !geo.provinceOptional]]
+          : []),
+        ['municipality', geo.cities, true],
+        ['barangay', geo.barangays, true],
+      ]
+    : [
+        ['province', places, true],
+        ['municipality', geo.cities, true],
+        ['barangay', geo.barangays, true],
+      ];
+  const optionsFor = (key, entries) =>
+    entries.map((entry) => ({
+      value: entry.code ?? entry.id,
+      label: entry.name
+        ? [entry.name, key === 'barangay' && entry.submunicipality]
+            .filter(Boolean)
+            .join(' · ')
+        : t(`authDevelopment.${entry.label}`, { defaultValue: entry.label }),
+    }));
+  const fieldLabel = (key) =>
+    key === 'region'
+      ? t('auth.region')
+      : key === 'municipality'
+        ? t('auth.municipality')
+        : t(`auth.${key}`);
   return (
     <FormSection title={title}>
       <div className="auth-two">
-        {levels.map(([key, entries]) => (
-          <Select
-            key={key}
-            {...feedback.attrs(prefix + key)}
-            label={t(`auth.${key}`)}
-            required
-            disabled={!entries.length}
-            options={entries.map(({ id, label }) => ({
-              value: id,
-              label: t(`authDevelopment.${label}`, { defaultValue: label }),
-            }))}
-            value={values[prefix + key]}
-            onChange={(event) => changeAddress(prefix, key, event.target.value)}
-          />
-        ))}
+        {levels.map(([key, entries, required]) => {
+          const props = {
+            ...feedback.attrs(prefix + key),
+            label: fieldLabel(key),
+            required,
+            disabled: !entries.length,
+            options: optionsFor(key, entries),
+            value: values[prefix + key],
+            onChange: (event) => changeAddress(prefix, key, event.target.value),
+          };
+          return entries.length > (key === 'barangay' ? 40 : 30) ? (
+            <SearchableSelect
+              key={[
+                key,
+                values[prefix + 'region'],
+                values[prefix + 'province'],
+                values[prefix + 'municipality'],
+              ].join(':')}
+              {...props}
+            />
+          ) : (
+            <Select
+              key={[
+                key,
+                values[prefix + 'region'],
+                values[prefix + 'province'],
+                values[prefix + 'municipality'],
+              ].join(':')}
+              {...props}
+            />
+          );
+        })}
         <TextInput
           label={t('auth.detail')}
           value={values[prefix + 'detail']}
@@ -185,7 +233,12 @@ export function ContactInformationForm({
           onChange={(event) => change('email', event.target.value)}
         />
       </div>
-      {places.length > 0 && (
+      {places.regions?.length > 0 && (
+        <p className="text-small text-muted">
+          {t('auth.psgcAttribution', { version: places.version })}
+        </p>
+      )}
+      {Array.isArray(places) && places.length > 0 && (
         <p className="text-small text-muted">
           {places.some(({ id }) => id.startsWith('fixture-')) &&
             t('authDevelopment.addressDemo')}
@@ -263,22 +316,33 @@ export function RegistrationReview({
       formatCalendarDate(values[prefix + 'birth'], i18n.resolvedLanguage),
     ].join(' · ');
   function displayAddress(prefix) {
-    const { cities, barangays } = addressOptions(
+    const { regions, provinces, cities, barangays } = addressOptions(
       places,
+      values[prefix + 'region'],
       values[prefix + 'province'],
       values[prefix + 'municipality'],
     );
-    return [
-      [places, 'province'],
-      [cities, 'municipality'],
-      [barangays, 'barangay'],
-    ]
-      .map(
-        ([items, key]) =>
-          items.find(({ id }) => id === values[prefix + key])?.label,
-      )
+    const lookup = (entries, value) =>
+      entries.find((entry) => (entry.code ?? entry.id) === value);
+    const labels = Array.isArray(places)
+      ? [
+          lookup(places, values[prefix + 'province']),
+          lookup(cities, values[prefix + 'municipality']),
+          lookup(barangays, values[prefix + 'barangay']),
+        ]
+      : [
+          lookup(regions, values[prefix + 'region']),
+          lookup(provinces, values[prefix + 'province']),
+          lookup(cities, values[prefix + 'municipality']),
+          lookup(barangays, values[prefix + 'barangay']),
+        ];
+    return labels
       .filter(Boolean)
-      .map((label) => t(`authDevelopment.${label}`, { defaultValue: label }))
+      .map((entry) =>
+        entry.name
+          ? entry.name
+          : t(`authDevelopment.${entry.label}`, { defaultValue: entry.label }),
+      )
       .join(', ');
   }
   const phone = normalizePhilippineMobile(values.phone);

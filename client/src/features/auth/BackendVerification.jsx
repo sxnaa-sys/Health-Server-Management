@@ -79,7 +79,6 @@ export function BackendVerification() {
           )}
         />
         {backend.guardian && <p>{t('enrollment.guardianPending')}</p>}
-        <p>{t('enrollment.loginPending')}</p>
         <Link className="preview-link" to="/login">
           {t('auth.backLogin')}
         </Link>

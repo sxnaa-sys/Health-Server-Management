@@ -56,7 +56,7 @@ const env = parseEnv({
 });
 const base = '/admin/doctors';
 const taxonomy = '/admin/specialties';
-const password = 'Synthetic administrator test passphrase';
+const password = 'Doctors8';
 const marker = 'SYNTHETIC-LICENSE-TEST';
 await mongoose.connect(uri, {
   dbName,
@@ -243,7 +243,20 @@ try {
   assert.equal((await catalogReadiness(db, { scan: true })).ready, true);
   data(await write(taxonomy, specialtyInput));
   assert.equal((await write(taxonomy, specialtyInput)).status, 409);
-  const specialty = data(await read(taxonomy)).rows[0];
+  let specialty = data(await read(taxonomy)).rows[0];
+  assert.equal(specialty.status, 'INACTIVE');
+  data(
+    await write(taxonomy + '/' + specialty._id, {
+      version: specialty.version,
+      details: {
+        name: specialty.name,
+        description: specialty.description,
+        status: 'ACTIVE',
+      },
+    }),
+  );
+  specialty = data(await read(taxonomy)).rows[0];
+  assert.equal(specialty.status, 'ACTIVE');
   assert.equal(
     data(await read(base + '?search=legacy&completeness=incomplete')).total,
     1,
@@ -323,6 +336,19 @@ try {
   assert.equal(
     data(await read(taxonomy + '?search=FIXTURE_ARCHIVED')).rows[0].status,
     'INACTIVE',
+  );
+  const restoredSpecialty = data(
+    await read(taxonomy + '?search=FIXTURE_ARCHIVED'),
+  ).rows[0];
+  data(
+    await write(taxonomy + '/' + historical._id, {
+      version: restoredSpecialty.version,
+      details: {
+        name: restoredSpecialty.name,
+        description: restoredSpecialty.description,
+        status: 'ACTIVE',
+      },
+    }),
   );
   data(await profile(details));
   assert.equal((await profile(details)).status, 409);

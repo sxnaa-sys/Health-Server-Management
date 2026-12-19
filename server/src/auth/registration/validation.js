@@ -16,9 +16,10 @@ const person = z.strictObject({
   suffix: z.enum(['Jr.', 'Sr.', 'II', 'III', 'IV', 'other']).optional(),
   dateOfBirth: birthDate,
 });
-const code = z.string().regex(/^[A-Za-z0-9-]{1,36}$/);
+const code = z.string().regex(/^\d{10}$/);
 const address = z.strictObject({
-  province: code,
+  region: code,
+  province: code.optional(),
   municipality: code,
   barangay: code,
   details: z
@@ -58,43 +59,100 @@ export const registrationBody = z.discriminatedUnion('mode', [
 ]);
 
 const place = z.strictObject({
-  id: code,
-  label: z.string().trim().min(1).max(160),
+  code: z.string().regex(/^\d{10}$/),
+  name: z.string().trim().min(1).max(160),
 });
-export const catalogSchema = z
-  .array(
-    place.extend({
-      cities: z
-        .array(place.extend({ barangays: z.array(place).min(1) }))
-        .min(1),
-    }),
+const locality = place.extend({
+  type: z.enum([
+    'municipality',
+    'component_city',
+    'highly_urbanized_city',
+    'independent_component_city',
+  ]),
+  barangays: z.array(place),
+  submunicipalities: z.array(
+    place.extend({ barangays: z.array(place).min(1) }),
+  ),
+});
+const province = place.extend({ localities: z.array(locality).min(1) });
+const region = place.extend({
+  provinces: z.array(province),
+  localities: z.array(locality),
+  specialAreas: z.array(place.extend({ localities: z.array(locality).min(1) })),
+});
+export const catalogSchema = z.strictObject({
+  version: z.string(),
+  published: z.iso.date(),
+  asOf: z.iso.date(),
+  source: z.string(),
+  sourceUrl: z.url(),
+  transformedFrom: z.url(),
+  sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  sourceCounts: z.record(z.string(), z.int().nonnegative()),
+  counts: z.strictObject({
+    regions: z.literal(18),
+    provinces: z.literal(82),
+    cities: z.literal(149),
+    municipalities: z.literal(1493),
+    barangays: z.literal(42010),
+    selectableLocalities: z.literal(1642),
+  }),
+  regions: z.array(region).length(18),
+});
+
+export function addressLocalities(catalog, regionCode, provinceCode) {
+  const selectedRegion = catalog.regions.find(
+    ({ code }) => code === regionCode,
+  );
+  if (!selectedRegion) return [];
+  if (provinceCode)
+    return (
+      selectedRegion.provinces.find(({ code }) => code === provinceCode)
+        ?.localities ?? []
+    );
+  return [
+    ...selectedRegion.localities,
+    ...selectedRegion.specialAreas.flatMap((area) => area.localities),
+  ];
+}
+
+export function validAddress(value, catalog) {
+  const selectedRegion = catalog.regions.find(
+    ({ code }) => code === value.region,
+  );
+  if (!selectedRegion) return false;
+  if (
+    value.province &&
+    !selectedRegion.provinces.some(({ code }) => code === value.province)
   )
-  .min(1)
-  .refine((items) => {
-    const ids = new Set();
-    return items.every(check);
-    function check(entry) {
-      if (ids.has(entry.id)) return false;
-      ids.add(entry.id);
-      return (entry.cities ?? entry.barangays ?? []).every(check);
-    }
-  });
+    return false;
+  const locality = addressLocalities(
+    catalog,
+    value.region,
+    value.province,
+  ).find(({ code }) => code === value.municipality);
+  return Boolean(
+    locality &&
+    [
+      ...locality.barangays,
+      ...locality.submunicipalities.flatMap((group) => group.barangays),
+    ].some(({ code }) => code === value.barangay),
+  );
+}
 
 export function validRegistration(data, catalog, now) {
   const today = manilaDate(now);
   const validBirth = (birth) => birth > '0000-12-31' && birth <= today;
-  const validAddress = (value) =>
-    catalog
-      .find(({ id }) => id === value.province)
-      ?.cities.find(({ id }) => id === value.municipality)
-      ?.barangays.some(({ id }) => id === value.barangay);
-  if (!validBirth(data.patient.dateOfBirth) || !validAddress(data.address))
+  if (
+    !validBirth(data.patient.dateOfBirth) ||
+    !validAddress(data.address, catalog)
+  )
     return false;
   if (data.mode === 'self') return isAdult(data.patient.dateOfBirth, now);
   return (
     validBirth(data.guardian.dateOfBirth) &&
     isAdult(data.guardian.dateOfBirth, now) &&
     !isAdult(data.patient.dateOfBirth, now) &&
-    (!data.dependentAddress || validAddress(data.dependentAddress))
+    (!data.dependentAddress || validAddress(data.dependentAddress, catalog))
   );
 }

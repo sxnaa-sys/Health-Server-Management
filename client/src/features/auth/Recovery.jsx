@@ -3,7 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button.jsx';
 import { PasswordInput } from '../../components/forms/Fields.jsx';
-import { LoginIdentifierInput } from './FormSupport.jsx';
+import {
+  LoginIdentifierInput,
+  NewPasswordRequirements,
+} from './FormSupport.jsx';
 import { OtpInput } from './Verification.jsx';
 import { recoveryRead, recoveryWrite } from './login-api.js';
 import { credentialSchemas, parseIdentifier } from './validation.js';
@@ -17,6 +20,7 @@ export function Recovery({ reset }) {
   );
   const [delivery, setDelivery] = useState();
   const [context, setContext] = useState(null);
+  const [revision, reload] = useState(0);
   const [identifier, setIdentifier] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -39,14 +43,15 @@ export function Recovery({ reset }) {
       (view) => {
         if (active) setContext(view);
       },
-      () => {
-        if (active) setContext({ unavailable: true });
+      (failure) => {
+        if (active)
+          setContext({ unavailable: true, disabled: failure.status === 404 });
       },
     );
     return () => {
       active = false;
     };
-  }, []);
+  }, [revision]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -114,8 +119,10 @@ export function Recovery({ reset }) {
   return (
     <section className="space-y-4">
       <h1>{t(reset ? 'auth.reset' : 'auth.recovery')}</h1>
-      <p>{t(reset ? 'auth.resetHelp' : 'recoveryLive.requestHelp')}</p>
-      {reset && token && (
+      {!context?.unavailable && (
+        <p>{t(reset ? 'auth.resetHelp' : 'recoveryLive.requestHelp')}</p>
+      )}
+      {reset && token && context && !context.unavailable && !verified && (
         <form
           onSubmit={(event) =>
             void action(event, async () => {
@@ -132,35 +139,63 @@ export function Recovery({ reset }) {
       )}
       {!context && <p role="status">{t('ui.loading')}</p>}
       {context?.unavailable && (
-        <p role="alert">{t('recoveryLive.unavailable')}</p>
+        <div role="alert" className="mh-stack">
+          <p>
+            {t(
+              context.disabled
+                ? 'recoveryLive.disabled'
+                : 'recoveryLive.unavailable',
+            )}
+          </p>
+          {!context.disabled && (
+            <Button
+              onClick={() => {
+                setContext(null);
+                reload((v) => v + 1);
+              }}
+            >
+              {t('enrollment.retry')}
+            </Button>
+          )}
+        </div>
       )}
       {reset ? (
         <>
           {context && !context.unavailable && !verified && !token && (
-            <p role="alert">{t('auth.challenge')}</p>
+            <div className="mh-stack">
+              <p role="alert">{t('auth.challenge')}</p>
+              <Link className="preview-link" to="/forgot-password">
+                {t('auth.recovery')}
+              </Link>
+            </div>
           )}
-          <form className="grid gap-3" onSubmit={change}>
-            <PasswordInput
-              id="recovery-password"
-              label={t('auth.newPassword')}
-              autoComplete="new-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <PasswordInput
-              id="recovery-confirmation"
-              label={t('auth.confirmPassword')}
-              autoComplete="new-password"
-              required
-              value={confirmation}
-              onChange={(e) => setConfirmation(e.target.value)}
-            />
-            <p>{t('recoveryLive.passwordHint')}</p>
-            <Button type="submit" disabled={!verified || busy || retryAt > now}>
-              {t('auth.reset')}
-            </Button>
-          </form>
+          {verified && (
+            <form className="grid gap-3" onSubmit={change}>
+              <PasswordInput
+                id="recovery-password"
+                label={t('auth.newPassword')}
+                autoComplete="new-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <PasswordInput
+                id="recovery-confirmation"
+                label={t('auth.confirmPassword')}
+                autoComplete="new-password"
+                required
+                value={confirmation}
+                onChange={(e) => setConfirmation(e.target.value)}
+              />
+              <NewPasswordRequirements value={password} />
+              <Button
+                type="submit"
+                disabled={!verified || busy || retryAt > now}
+              >
+                {t('auth.reset')}
+              </Button>
+            </form>
+          )}
         </>
       ) : (
         context &&

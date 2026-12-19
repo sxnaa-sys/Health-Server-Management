@@ -273,9 +273,11 @@ user.index(
 
 const address = new Schema(
   {
-    province: text(100, true),
-    municipality: text(100, true),
-    barangay: text(100, true),
+    // Historical addresses remain readable as recorded; new writes are code-validated at the service boundary.
+    region: text(100),
+    province: text(100),
+    municipality: text(100),
+    barangay: text(100),
     details: text(180),
   },
   { _id: false, strict: 'throw' },

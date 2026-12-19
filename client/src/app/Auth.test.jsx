@@ -15,6 +15,7 @@ import {
   credentialSchemas,
   fieldErrors,
   parseIdentifier,
+  passwordChangeSchema,
   registrationErrors,
   updateAddress,
 } from '../features/auth/validation.js';
@@ -131,14 +132,14 @@ describe('authentication interface validation', () => {
     ).toEqual({});
   });
 
-  it('counts Unicode password characters and accepts a passphrase with spaces', () => {
+  it('counts Unicode characters and applies the uppercase exception only to Administrators', () => {
     expect(
       fieldErrors(credentialSchemas.reset, {
-        password: 'eleven chars'.slice(0, 11),
+        password: 'Tiny7',
         confirmation: 'x',
       }),
     ).toMatchObject({ password: 'passwordMin', confirmation: 'mismatch' });
-    const password = '  Ñandú sa bukid  ';
+    const password = '  Ñandú sa bukid 8  ';
     expect(
       fieldErrors(credentialSchemas.reset, {
         password,
@@ -147,10 +148,24 @@ describe('authentication interface validation', () => {
     ).toEqual({});
     expect(
       fieldErrors(credentialSchemas.reset, {
-        password: '🔒'.repeat(15),
-        confirmation: '🔒'.repeat(15),
+        password: 'Ñ8' + '🔒'.repeat(6),
+        confirmation: 'Ñ8' + '🔒'.repeat(6),
       }),
     ).toEqual({});
+    const lowercase = { password: 'example8', confirmation: 'example8' };
+    expect(fieldErrors(passwordChangeSchema('ADMIN'), lowercase)).toEqual({});
+    expect(fieldErrors(passwordChangeSchema('DOCTOR'), lowercase)).toEqual({
+      password: 'passwordUppercase',
+    });
+    expect(fieldErrors(credentialSchemas.reset, lowercase)).toEqual({
+      password: 'passwordUppercase',
+    });
+    expect(
+      fieldErrors(credentialSchemas.reset, {
+        password: 'A8' + '🔒'.repeat(127),
+        confirmation: 'A8' + '🔒'.repeat(127),
+      }),
+    ).toEqual({ password: 'passwordMax' });
     expect(
       updateAddress(
         {
@@ -243,8 +258,10 @@ describe('public auth screens', () => {
   }
   async function security() {
     await screen.findByRole('heading', { name: 'Account security' });
-    change('password', 'Ñandú sa bukid ngayon');
-    change('confirmation', 'Ñandú sa bukid ngayon');
+    expect(screen.getByText('Use at least 8 characters.')).toBeVisible();
+    expect(screen.queryByText(/128/)).not.toBeInTheDocument();
+    change('password', 'Ñandú888');
+    change('confirmation', 'Ñandú888');
     await click('Continue');
     await screen.findByRole('heading', { name: 'Review and acknowledge' });
   }
@@ -436,8 +453,8 @@ describe('public auth screens', () => {
       expect(field).toHaveValue('');
       await verify(message.textContent.match(/\d{6}/)[0]);
       await screen.findByRole('heading', { name: 'Reset password' });
-      change('password', 'a safe long phrase');
-      change('confirmation', 'a safe long phrase');
+      change('password', 'Recover8');
+      change('confirmation', 'Recover8');
       await click('Reset password');
       expect(
         await screen.findByText(/No account password was changed/),
@@ -483,7 +500,7 @@ describe('public auth screens', () => {
     expect(
       screen.queryByRole('combobox', { name: /role/i }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText(/Appointment intent/)).toBeVisible();
+    expect(screen.queryByText(/Appointment intent/)).not.toBeInTheDocument();
     expect(
       screen.queryByText(/Development simulation/),
     ).not.toBeInTheDocument();

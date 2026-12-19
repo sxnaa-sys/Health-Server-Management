@@ -42,6 +42,12 @@ describe('healthcare service contracts', () => {
         .parse({ name: 'Synthetic category', code: '  fixture-care  ' }).code,
     ).toBe('FIXTURE-CARE');
     expect(
+      classification.extend({ code }).parse({
+        name: 'Suggested category',
+        code: 'SUGGESTED_CATEGORY',
+      }).status,
+    ).toBe('INACTIVE');
+    expect(
       serviceQuery.parse({
         page: '999',
         status: 'ACTIVE',

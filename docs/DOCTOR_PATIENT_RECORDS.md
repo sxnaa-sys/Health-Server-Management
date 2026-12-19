@@ -39,4 +39,4 @@ Phase 4.4 requires separate approval and institutional verification before handl
 
 Firefox verified Doctor TOTP with a separate standards-based code generator, initial denial, Administrator grant, clinical entry creation, paper transcription, partial vital signs, persistence after refresh, amendment history, and access denial after revocation. The clinical record rendered at 320, 375, 390, 768, 1024, 1280, 1440 and 1920 CSS pixels without horizontal page overflow. Keyboard Escape dismissed the version dialog. Formal accessibility certification and physical authenticator-device verification were outside this run.
 
-[Desktop clinical record](screenshots/phase-4-3-doctor-record-desktop.png) · [Mobile clinical record](screenshots/phase-4-3-doctor-record-mobile.png)
+Doctor record browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.

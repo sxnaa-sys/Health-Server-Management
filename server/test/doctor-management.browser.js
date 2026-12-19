@@ -1,5 +1,6 @@
+import { inspectRoutes, inspectView } from './route-review.browser.js';
 import assert from 'node:assert/strict';
-import { browserOrigin, login } from './records.browser.js';
+import { browserOrigin, captureUiReview, login } from './records.browser.js';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const link = (page, name) => page.getByRole('link', { name, exact: true });
@@ -12,7 +13,14 @@ async function confirmation(page, action, fields) {
   await dialog.waitFor();
   await fields?.(dialog);
   await button(dialog, 'Confirm').click();
-  await dialog.waitFor({ state: 'hidden' });
+  try {
+    await dialog.waitFor({ state: 'hidden' });
+  } catch (error) {
+    process.stderr.write(
+      `Doctor management dialog remained open: ${(await dialog.innerText()).replaceAll(/\s+/g, ' ').slice(0, 500)}\n`,
+    );
+    throw error;
+  }
 }
 
 export async function doctorManagementBrowser(
@@ -23,10 +31,28 @@ export async function doctorManagementBrowser(
     login(browser, 'fixture.admin', password, clock(), 'admin');
   const page = await signIn();
   const detail = '/admin/doctors/' + trainee.id;
+  await inspectRoutes(page, '/admin', [
+    'doctors',
+    'specialties',
+    ['doctor', detail],
+    ['invite', '/admin/doctors/invitations?action=add'],
+  ]);
   await go(page, '/admin/doctors');
   await page
     .getByRole('heading', { name: 'Current Doctors', exact: true })
     .waitFor();
+  if (process.env.MANITO_UI_REVIEW_DIR) {
+    const { mkdir } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    await mkdir(process.env.MANITO_UI_REVIEW_DIR, { recursive: true });
+    await page.screenshot({
+      path: join(
+        process.env.MANITO_UI_REVIEW_DIR,
+        'administrator-doctor-directory.png',
+      ),
+      fullPage: true,
+    });
+  }
   await page.getByLabel('Search by name or code').fill('Browser Legacy');
   await page.getByLabel('Profile completeness').selectOption('incomplete');
   await button(page, 'Apply filters').click();
@@ -129,6 +155,7 @@ export async function doctorManagementBrowser(
   await button(fresh, 'Professional Details').click();
   await button(fresh, 'Reveal license number').click();
   await exact(fresh, 'SYNTHETIC-BROWSER-REPLACEMENT').waitFor();
+  await captureUiReview(fresh, 'administrator-doctor-profile');
   await fresh.keyboard.press('Escape');
   await button(fresh, 'Overview').click();
   await confirmation(fresh, 'Archive profile or entry', (dialog) =>
@@ -245,8 +272,56 @@ export async function specialtyManagementBrowser(
   await fresh.locator('input[name=firstName]').fill('Synthetic');
   await fresh.locator('input[name=lastName]').fill('Invitation');
   await button(fresh, 'Create invitation').click();
-  await fresh.getByLabel('Secure setup link').waitFor();
+  const firstLink = await fresh.getByLabel('Secure setup link').inputValue();
+  const firstToken = new URLSearchParams(new URL(firstLink).hash.slice(1)).get(
+    'invite',
+  );
+  await fresh.getByRole('button', { name: /^Account menu\s*·/ }).click();
+  await fresh.getByRole('menuitem', { name: 'Sign out' }).click();
+  await fresh.waitForURL('**/login');
   await fresh.close();
+  const reopened = await login(
+    browser,
+    'fixture.admin',
+    password,
+    clock(),
+    'admin',
+  );
+  await go(reopened, '/admin/doctors/invitations');
+  const pending = reopened
+    .locator('li')
+    .filter({ hasText: 'fixture.browser.invite' });
+  await pending.getByText('Invited').waitFor();
+  await pending.getByText('Created', { exact: true }).waitFor();
+  await pending.getByText('Expires', { exact: true }).waitFor();
+  await captureUiReview(reopened, 'administrator-doctor-invitations');
+  await inspectRoutes(reopened, '/admin', ['doctors/invitations']);
+  assert.equal(await reopened.getByLabel('Secure setup link').count(), 0);
+  await reopened.reload();
+  await pending.getByText('Invited').waitFor();
+  assert.equal(await reopened.getByLabel('Secure setup link').count(), 0);
+  await button(pending, 'Regenerate link').click();
+  const regenerate = reopened.getByRole('dialog');
+  await regenerate.waitFor();
+  await button(regenerate, 'Regenerate link').click();
+  const regeneratedLink = await reopened
+    .getByLabel('Secure setup link')
+    .inputValue();
+  const regeneratedToken = new URLSearchParams(
+    new URL(regeneratedLink).hash.slice(1),
+  ).get('invite');
+  assert.notEqual(regeneratedToken, firstToken);
+  const recipient = await browser.newPage();
+  await recipient.goto(regeneratedLink);
+  await recipient.locator('#staff-password').waitFor({ timeout: 8000 });
+  assert.equal(new URL(recipient.url()).hash, '');
+  await inspectView(recipient, 'doctor-setup');
+  await recipient.getByLabel('Interface language').selectOption('fil');
+  await inspectView(recipient, 'doctor-setup');
+  await recipient.close();
+  await button(reopened, 'Copy invitation link').click();
+  await reopened.getByRole('status').waitFor();
+  await reopened.close();
   console.log(
     'Doctor specialty Chromium workflow passed: account lifecycle, specialty management, invitations, bilingual reflow and keyboard focus.',
   );

@@ -6,11 +6,20 @@ import { Button } from '../../components/Button.jsx';
 import { SectionCard } from '../../components/Card.jsx';
 import { Dialog, Drawer } from '../../components/overlays/Overlays.jsx';
 import {
+  Checkbox,
+  SearchableSelect,
+} from '../../components/forms/Selection.jsx';
+import {
   formatCalendarDate,
   formatOperationalDate,
   operationalCalendarDate,
 } from '../../utils/date-time.js';
 import { patientAdminRead, patientAdminWrite } from '../auth/login-api.js';
+import {
+  addressLocalities,
+  addressOptions,
+  updateAddress,
+} from '../auth/validation.js';
 
 const path = '/admin/patients';
 const duplicatePath = '/admin/patient-duplicates';
@@ -36,11 +45,47 @@ const personal = [
   'mobileNumber',
   'email',
 ];
-const address = ['province', 'municipality', 'barangay', 'details'];
+const address = ['region', 'province', 'municipality', 'barangay', 'details'];
 const fullName = (row) =>
   [row.firstName, row.middleName, row.lastName, row.suffix]
     .filter(Boolean)
     .join(' ');
+function addressLabel(address, catalog, key) {
+  const value = address?.[key];
+  if (!value || !catalog?.regions) return value;
+  const region = catalog.regions.find((entry) => entry.code === address.region);
+  if (key === 'region') return region?.name ?? value;
+  if (key === 'province')
+    return (
+      region?.provinces.find((entry) => entry.code === value)?.name ?? value
+    );
+  const localities = addressLocalities(
+    catalog,
+    address.region,
+    address.province,
+  );
+  if (key === 'municipality')
+    return localities.find((entry) => entry.code === value)?.name ?? value;
+  if (key === 'barangay') {
+    const locality = localities.find(
+      (entry) => entry.code === address.municipality,
+    );
+    const barangays = [
+      ...(locality?.barangays ?? []),
+      ...(locality?.submunicipalities ?? []).flatMap((group) =>
+        group.barangays.map((barangay) => ({
+          ...barangay,
+          submunicipality: group.name,
+        })),
+      ),
+    ];
+    const selected = barangays.find((entry) => entry.code === value);
+    return selected
+      ? [selected.name, selected.submunicipality].filter(Boolean).join(' · ')
+      : value;
+  }
+  return value;
+}
 const urlFor = (row) => path + '/' + (row.patientId ?? row.id);
 const emptyFilters = {
   status: '',
@@ -211,7 +256,7 @@ function PatientList() {
   }
   const filterFields = (
     <>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {select('status', ['ACTIVE', 'ARCHIVED'])}
         {select('source', ['ONLINE_SELF', 'GUARDIAN_ASSISTED'])}
         {select('representation', ['SELF', 'GUARDIAN', 'OTHER'])}
@@ -228,18 +273,19 @@ function PatientList() {
             onChange={(e) => update(id, e.target.value)}
           />
         ))}
+        <Button
+          className="justify-self-start"
+          variant="secondary"
+          onClick={() => {
+            setFilters(emptyFilters);
+            setText('');
+            setSearch('');
+            setPage(1);
+          }}
+        >
+          {copy('clear')}
+        </Button>
       </div>
-      <Button
-        variant="secondary"
-        onClick={() => {
-          setFilters(emptyFilters);
-          setText('');
-          setSearch('');
-          setPage(1);
-        }}
-      >
-        {copy('clear')}
-      </Button>
     </>
   );
   return (
@@ -384,6 +430,7 @@ function age(value) {
 }
 function PatientDetails({ row, passwordOnly, reload }) {
   const { copy, t, date, birth, source, representation } = useLabels();
+  const addressCatalog = useRead(path + '/address-catalog');
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const activity = useRead(
@@ -444,7 +491,10 @@ function PatientDetails({ row, passwordOnly, reload }) {
                   : row[id],
             ]),
             ['age', row.dateOfBirth && age(row.dateOfBirth)],
-            ...address.map((id) => [id, row.address?.[id]]),
+            ...address.map((id) => [
+              id,
+              addressLabel(row.address, addressCatalog.data, id),
+            ]),
             [
               'accountStatus',
               row.account &&
@@ -587,6 +637,72 @@ function Decision({ passwordOnly, label, submit, completed, children }) {
     </form>
   );
 }
+function PatientAddressFields({ catalog, value, change, copy }) {
+  const { t } = useTranslation();
+  const geo = addressOptions(
+    catalog,
+    value.region,
+    value.province,
+    value.municipality,
+  );
+  const fields = [
+    ['region', geo.regions, true],
+    ...(geo.provinces.length
+      ? [['province', geo.provinces, !geo.provinceOptional]]
+      : []),
+    ['municipality', geo.cities, true],
+    ['barangay', geo.barangays, true],
+  ];
+  const fieldLabel = (key) =>
+    key === 'region'
+      ? t('auth.region')
+      : key === 'municipality'
+        ? t('auth.municipality')
+        : t('auth.' + key);
+  return (
+    <div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
+      {fields.map(([key, entries, required]) => {
+        const props = {
+          name: key,
+          label: fieldLabel(key),
+          required,
+          disabled: !entries.length,
+          value: value[key],
+          onChange: (event) => change(key, event.target.value),
+        };
+        const options = entries.map(({ code, name, submunicipality }) => ({
+          value: code,
+          label: [name, key === 'barangay' && submunicipality]
+            .filter(Boolean)
+            .join(' · '),
+        }));
+        return entries.length > (key === 'barangay' ? 40 : 30) ? (
+          <SearchableSelect key={key} {...props} options={options} />
+        ) : (
+          <Field key={key} id={key} options {...props}>
+            <option value="" disabled={required}>
+              {t('ui.choose')}
+            </option>
+            {entries.map(({ code, name, submunicipality }) => (
+              <option key={code} value={code}>
+                {[name, key === 'barangay' && submunicipality]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </option>
+            ))}
+          </Field>
+        );
+      })}
+      <Field
+        id="details"
+        label={copy('details')}
+        value={value.details}
+        maxLength={180}
+        onChange={(event) => change('details', event.target.value)}
+      />
+    </div>
+  );
+}
 function PatientEdit({ row, passwordOnly }) {
   const { copy } = useLabels();
   const navigate = useNavigate();
@@ -594,8 +710,20 @@ function PatientEdit({ row, passwordOnly }) {
   const [draftBase, setDraftBase] = useState(row);
   const [error, setError] = useState(false);
   const catalog = useRead(path + '/address-catalog');
-  const { t } = useTranslation();
   const [formKey, setFormKey] = useState(0);
+  const [replaceAddress, setReplaceAddress] = useState(false);
+  const [addressDraft, setAddressDraft] = useState(() =>
+    Object.fromEntries(
+      ['region', 'province', 'municipality', 'barangay', 'details'].map(
+        (key) => [
+          key,
+          /^\d{10}$/.test(row.address?.[key] ?? '') || key === 'details'
+            ? (row.address?.[key] ?? '')
+            : '',
+        ],
+      ),
+    ),
+  );
   async function checkLatest() {
     try {
       setFresh(await patientAdminRead(urlFor(row)));
@@ -611,10 +739,10 @@ function PatientEdit({ row, passwordOnly }) {
     const profile = Object.fromEntries(
       personal.filter((key) => values[key]).map((key) => [key, values[key]]),
     );
-    const residential = Object.fromEntries(
-      address.filter((key) => values[key]).map((key) => [key, values[key]]),
-    );
-    if (Object.keys(residential).length) profile.address = residential;
+    if (replaceAddress)
+      profile.address = Object.fromEntries(
+        Object.entries(addressDraft).filter(([, value]) => value),
+      );
     return patientAdminWrite(
       urlFor(row),
       { profile, reason, currentPassword, version: draftBase.version },
@@ -659,6 +787,23 @@ function PatientEdit({ row, passwordOnly }) {
           navigate(urlFor(row), { state: { directoryNotice: 'updated' } })
         }
       >
+        {Object.values(draftBase.address ?? {}).some(Boolean) && (
+          <p className="text-small text-muted">
+            {copy('currentAddress')}:{' '}
+            {[
+              ...address.map((key) =>
+                addressLabel(draftBase.address, catalog.data, key),
+              ),
+            ]
+              .filter(Boolean)
+              .join(', ')}
+          </p>
+        )}
+        <Checkbox
+          label={copy('replaceAddress')}
+          checked={replaceAddress}
+          onChange={(event) => setReplaceAddress(event.target.checked)}
+        />
         <div className="grid gap-3 sm:grid-cols-2">
           {personal.map((id) =>
             id === 'sex' ? (
@@ -691,40 +836,18 @@ function PatientEdit({ row, passwordOnly }) {
               />
             ),
           )}
-          {['province', 'municipality', 'barangay'].map((id) => {
-            const places = catalog.data ?? [];
-            const options =
-              id === 'province'
-                ? places
-                : id === 'municipality'
-                  ? places.flatMap((place) => place.cities)
-                  : places.flatMap((place) =>
-                      place.cities.flatMap((city) => city.barangays),
-                    );
-            return (
-              <datalist id={'patient-address-' + id} key={id}>
-                {options.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.id.startsWith('fixture-')
-                      ? t('authDevelopment.' + option.label, {
-                          defaultValue: option.id,
-                        })
-                      : option.label}
-                  </option>
-                ))}
-              </datalist>
-            );
-          })}
-          {address.map((id) => (
-            <Field
-              key={id}
-              id={id}
-              label={copy(id)}
-              defaultValue={draftBase.address?.[id] ?? ''}
-              list={id === 'details' ? undefined : 'patient-address-' + id}
-              maxLength={id === 'details' ? 180 : 100}
+          {replaceAddress && (
+            <PatientAddressFields
+              catalog={catalog.data}
+              value={addressDraft}
+              change={(level, value) =>
+                setAddressDraft((current) =>
+                  updateAddress(current, '', level, value),
+                )
+              }
+              copy={copy}
             />
-          ))}
+          )}
         </div>
       </Decision>
     </SectionCard>

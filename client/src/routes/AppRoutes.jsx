@@ -6,9 +6,20 @@ import { PublicLayout } from '../layouts/PublicLayout.jsx';
 import { PublicLandingPage } from '../pages/PublicLandingPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
 import { Protected, PublicOnly } from './SessionRoutes.jsx';
-import StaffSetup, { StaffHome } from '../features/auth/StaffSetup.jsx';
 import { authPaths } from '../features/auth/paths.js';
 
+const StaffSetup = lazy(() => import('../features/auth/StaffSetup.jsx'));
+const StaffWorkspace = lazy(async () => ({
+  default: (await import('../features/auth/StaffSetup.jsx')).StaffHome,
+}));
+
+function StaffHome() {
+  return (
+    <Suspense fallback={<PreviewLoading />}>
+      <StaffWorkspace />
+    </Suspense>
+  );
+}
 const PatientPortal = lazy(
   () => import('../features/patient/PatientPortal.jsx'),
 );

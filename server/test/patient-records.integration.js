@@ -59,9 +59,10 @@ const fixture = {
   lastName: 'Dela Cruz',
   dateOfBirth: '2001-05-10',
   address: {
-    province: 'fixture',
-    municipality: 'fixture-town',
-    barangay: 'fixture-village',
+    region: '0500000000',
+    province: '0500500000',
+    municipality: '0500511000',
+    barangay: '0500511001',
   },
 };
 async function account(role, verified = true) {

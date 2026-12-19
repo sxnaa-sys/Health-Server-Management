@@ -1,8 +1,4 @@
-import {
-  APP_TIMEZONE,
-  ROLES,
-  registrationPasswordPolicy,
-} from '@manito/shared';
+import { APP_TIMEZONE, ROLES } from '@manito/shared';
 
 export const scheduleExceptionReasons = Object.freeze([
   'LEAVE',
@@ -19,7 +15,7 @@ export const statuses = Object.freeze([
 ]);
 export const staff = (role) => role === ROLES.ADMIN || role === ROLES.DOCTOR;
 export const password = Object.freeze({
-  ...registrationPasswordPolicy,
+  hashInputMax: 128,
   memoryCost: 19456,
   timeCost: 2,
   parallelism: 1,
@@ -194,6 +190,8 @@ export const auditEvents = Object.freeze([
   'MFA_RECOVERY_USED',
   'MFA_RECOVERY_REGENERATED',
   'DOCTOR_INVITATION',
+  'DOCTOR_INVITATIONS_VIEWED',
+  'DOCTOR_INVITATION_LINK_REGENERATED',
   'DOCTOR_INVITATION_REVOKED',
   'DOCTOR_INVITATION_ACCEPTED',
   'GUARDIAN_REVIEW',

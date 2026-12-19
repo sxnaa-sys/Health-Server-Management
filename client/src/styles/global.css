@@ -11,6 +11,51 @@
     @apply bg-background text-body text-main antialiased;
   }
 
+  :where(
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not(
+        [type='hidden']
+      ),
+    select,
+    textarea
+  ) {
+    min-height: 2.75rem;
+    max-width: 100%;
+    border: 1px solid var(--color-control-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+    padding: 0.5rem 0.75rem;
+    color: var(--color-main);
+    font: inherit;
+  }
+
+  :where(textarea) {
+    min-height: 6rem;
+    resize: vertical;
+  }
+
+  :where(input[type='checkbox'], input[type='radio']) {
+    width: 1.25rem;
+    height: 1.25rem;
+    accent-color: var(--color-interactive);
+  }
+
+  :where(button) {
+    min-height: 2.75rem;
+    border: 1px solid var(--color-interactive);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+    padding: 0.5rem 0.875rem;
+    color: var(--color-interactive);
+    font: inherit;
+  }
+
+  :where(button:disabled) {
+    border-color: var(--color-border);
+    background-color: var(--color-disabled);
+    color: var(--color-muted);
+    cursor: not-allowed;
+  }
+
   #root {
     @apply flex min-h-dvh flex-col;
   }

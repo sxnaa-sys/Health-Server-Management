@@ -50,9 +50,10 @@ export async function registerJourneyPatient({ app, send, result, password }) {
       privacyVersion: registrationLegalVersions.privacy,
       termsVersion: registrationLegalVersions.terms,
       address: {
-        province: 'fixture-province-a',
-        municipality: 'fixture-town-a',
-        barangay: 'fixture-village-a',
+        region: '0500000000',
+        province: '0500500000',
+        municipality: '0500511000',
+        barangay: '0500511001',
       },
     }),
     201,

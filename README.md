@@ -2,7 +2,7 @@
 
 Manito Health Services Management System is a capstone for the Rural Health Unit of Manito, Albay, Philippines. The implemented application includes role-based authentication, Patient records, Doctor and healthcare service management, appointment scheduling, Child Appointments for authorized Guardians, simulated SMS reminders, audit history, and Administrator analytics. The interface supports English and Filipino.
 
-The Atlas defense cutover is complete for the local synthetic demonstration. The approved Atlas defense database serves the application. A separate disposable loopback MongoDB replica set serves integration and browser tests.
+The application uses the ManitoHealth Atlas cluster and the `manito_health` database with the `manito_health_app` user. Local MongoDB is reserved for isolated automated tests. OTP and notification SMS are simulated; public deployment is deferred.
 
 ## Start from a fresh clone
 
@@ -10,24 +10,25 @@ Use Node.js 22.12+ within Node 22 or Node 24, npm 10+, and Git.
 
 ```sh
 npm ci
+```
+
+Copy `server/.env.example` to the ignored `server/.env`. Configure the Atlas URI and independent session, OTP, and staff security keys, then start the app:
+
+```sh
 npm run dev
 ```
 
-The public landing page opens at `http://127.0.0.1:5173/`. Express listens at `http://127.0.0.1:5000/` by default, and Vite proxies relative `/api` requests. The landing page, development previews, and workspace tests can run without database credentials. The readiness endpoint reports the database unavailable until a reachable database is explicitly configured.
+The frontend opens at `http://127.0.0.1:5174/`; Express listens at `http://127.0.0.1:5001/`. Vite proxies `/api` requests. Verify `http://127.0.0.1:5174/api/ready` reports ready.
 
-`server/.env.example` and `server/defense.env.example` are safe templates. Keep private settings in ignored local files or inject them through your environment. Environment variables set in the shell take precedence over the selected file.
+`server/.env.example` is the sole sanitized template. Shell variables take precedence over values from `server/.env`.
 
-## Run the Atlas defense profile
+## Application environment and startup
 
-1. Copy `server/defense.env.example` to the ignored, owner-readable `server/.env.defense` in a new checkout. Keep the configured database as `manito_health_defense`.
-2. Obtain the approved database-scoped Atlas URI privately. Populate `MONGODB_URI` and generate independent 32-byte base64url values for the blank session, OTP, and staff keys. Keep TLS certificate validation enabled. [Atlas connection guide](https://www.mongodb.com/docs/atlas/connect-to-database-deployment/)
-3. Run `npm run dev:defense`. Open `http://127.0.0.1:5174/` and check `http://127.0.0.1:5174/api/ready`. The backend defaults to loopback port `5001`.
-
-The defense profile pins the approved Atlas target and checks the application role and all 95 required index definitions before startup. It uses simulated OTP and SMS. Index administration uses a separate private operator credential. See the [Atlas defense runbook](docs/ATLAS_DEFENSE.md) for index inspection, first Administrator provisioning, acceptance evidence, and recovery. This profile is for a local synthetic demonstration. Public deployment requires separate approval.
+Keep the active database fixed at `manito_health`; do not configure a local application database fallback. The application user needs only `readWrite` on that database. Keep TLS certificate validation enabled. See the [Atlas runbook](docs/ATLAS_DEFENSE.md) for access controls, index readiness, recovery, and administrator provisioning. Public deployment is not enabled.
 
 ## Isolated database tests
 
-`npm test` runs the workspace tests. For database integration and browser tests, start a separate single-node loopback replica set named `manitoTest` and set `MANITO_TEST_MONGO_PORT` to that disposable instance's port. Use a shell outside the defense profile.
+`npm test` runs the workspace tests. For database integration and browser tests, start a separate single-node loopback replica set named `manitoTest` and set `MANITO_TEST_MONGO_PORT` to that disposable instance's port. The integration runner removes application database variables from test subprocesses and verifies a dedicated loopback replica set.
 
 ```sh
 MANITO_TEST_MONGO_PORT=27563 npm run test:integration
@@ -41,8 +42,7 @@ Use the port of your own disposable replica set in these commands. Keep private 
 
 | Command                | Purpose                                                                           |
 | ---------------------- | --------------------------------------------------------------------------------- |
-| `npm run dev`          | Start the Vite and Express watchers together.                                     |
-| `npm run dev:defense`  | Start the local Atlas-backed synthetic defense profile.                           |
+| `npm run dev`          | Start the Atlas-backed Vite and Express app from `server/.env`.                   |
 | `npm run dev:client`   | Start Vite alone.                                                                 |
 | `npm run dev:server`   | Start Express with Node watch mode.                                               |
 | `npm run build`        | Generate the frontend bundle in `client/dist`.                                    |

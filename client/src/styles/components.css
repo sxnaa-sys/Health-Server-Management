@@ -84,7 +84,10 @@
     @apply bg-background;
   }
   .mh-control {
-    @apply min-h-11 w-full min-w-0 bg-transparent px-1 py-2 text-body;
+    @apply min-h-11 w-full min-w-0 rounded-md border border-control-border bg-surface px-3 py-2 text-body;
+  }
+  .mh-input-wrap .mh-control {
+    @apply rounded-none border-0 bg-transparent px-1;
   }
   .mh-input-wrap .mh-control:focus-visible {
     outline: none;
@@ -157,7 +160,7 @@
     @apply bg-danger-surface text-danger-text;
   }
   .mh-state {
-    @apply grid justify-items-center gap-2 rounded-lg bg-background p-4 text-center;
+    @apply grid justify-items-center gap-2 rounded-lg border border-border bg-background p-4 text-center;
   }
   .mh-state > svg {
     @apply text-interactive;
@@ -216,7 +219,7 @@
   }
   .mh-tab[data-state='active'],
   .mh-nav-item[aria-current='page'] {
-    @apply bg-selected text-dark-teal;
+    @apply border-interactive bg-selected text-dark-teal;
   }
   .mh-nav-item {
     @apply inline-flex min-h-11 items-center rounded-md px-2 text-small font-semibold text-interactive underline underline-offset-2;
@@ -259,8 +262,11 @@
   .mh-pagination {
     @apply flex flex-wrap items-end gap-3;
   }
+  .mh-toolbar {
+    @apply rounded-md border border-border bg-background p-3;
+  }
   .mh-pagination {
-    @apply justify-between;
+    @apply justify-between border-t border-border pt-3;
   }
   .mh-slot {
     @apply flex min-h-11 flex-wrap items-center gap-2 rounded-lg border border-control-border bg-surface p-2 text-small;

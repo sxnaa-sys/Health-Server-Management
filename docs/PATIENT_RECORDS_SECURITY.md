@@ -88,7 +88,7 @@ The test processes construct their own loopback connection and random database n
 Use the disposable pilot setup in the [authentication test guide](AUTHENTICATION_TEST_GUIDE.md) before starting the application. Set the development API port and origin as shown in that guide, with separate pilot configuration and synthetic data.
 
 ```sh
-bash -c 'set -a; source server/.env.staff-local && npm run dev:server'
+# Historical staff-local startup command retired. Current local app startup is npm run dev.
 PORT=5000 npm run dev -w client -- --port 5174 --strictPort
 ```
 

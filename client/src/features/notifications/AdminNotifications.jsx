@@ -186,7 +186,7 @@ function Directory({ schedules }) {
       ];
   return (
     <SectionCard title={title}>
-      <div className="grid gap-5">
+      <div className="grid min-w-0 grid-cols-1 gap-5">
         <p>{n(data?.simulation ? 'simulation' : 'deliveryStatusHelp')}</p>
         <Filters
           schedules={schedules}
@@ -231,7 +231,7 @@ function Directory({ schedules }) {
         <ReadFeedback state={state}>
           {data && (
             <>
-              <div className="hidden xl:block">
+              <div className="hidden min-w-0 xl:block">
                 <DataTable
                   caption={title}
                   columns={columns}
@@ -468,7 +468,7 @@ export default function AdminNotifications({ view }) {
   const detail = /^MH-N-\d{6,16}$/.test(selection ?? '');
   const schedules = selection === 'reminders';
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 grid-cols-1 gap-4">
       <nav className="flex flex-wrap gap-3" aria-label={n('title')}>
         <Link
           className="action"

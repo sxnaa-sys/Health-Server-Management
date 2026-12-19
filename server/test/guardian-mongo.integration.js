@@ -58,8 +58,8 @@ assert.throws(
   () => parseEnv({ ...env, MONGODB_URI: 'mongodb+srv://example.test/' }),
   /GUARDIAN_REVIEW_ENABLED/,
 );
-const password = 'synthetic guardian passphrase';
-const adminPassword = 'synthetic administrator passphrase';
+const password = 'Guardia8';
+const adminPassword = 'guardad8';
 const mobile = '09170000958';
 const dependent = {
   firstName: 'Synthetic',
@@ -124,9 +124,10 @@ try {
     privacyVersion: registrationLegalVersions.privacy,
     termsVersion: registrationLegalVersions.terms,
     address: {
-      province: 'fixture-province-a',
-      municipality: 'fixture-town-a',
-      barangay: 'fixture-village-a',
+      region: '0500000000',
+      province: '0500500000',
+      municipality: '0500511000',
+      barangay: '0500511001',
     },
   };
   const { challengeId } = await restoreLegacyGuardianDraft(
@@ -409,9 +410,10 @@ try {
     privacyVersion: registrationLegalVersions.privacy,
     termsVersion: registrationLegalVersions.terms,
     address: {
-      province: 'fixture-province-a',
-      municipality: 'fixture-town-a',
-      barangay: 'fixture-village-a',
+      region: '0500000000',
+      province: '0500500000',
+      municipality: '0500511000',
+      barangay: '0500511001',
     },
   });
   assert.equal(adultRegistration.status, 201);

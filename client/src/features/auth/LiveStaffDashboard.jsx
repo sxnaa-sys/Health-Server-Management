@@ -1,5 +1,5 @@
 import { ConsultationMetrics } from '../doctor/Consultations.jsx';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import {
   ArrowRight,
   CalendarDays,
@@ -12,9 +12,10 @@ import { useTranslation } from 'react-i18next';
 import { SectionCard } from '../../components/Card.jsx';
 import { Dialog } from '../../components/overlays/Overlays.jsx';
 import { PortalNotificationTrigger } from '../../components/portal/PortalShell.jsx';
-import { StatGrid } from '../admin/Dashboard.jsx';
+import { Button } from '../../components/Button.jsx';
+import { useRead } from '../admin/useManagementRead.js';
+import { useAppointmentCopy } from '../admin/appointments/shared.js';
 import { SecurityNotifications } from './SecurityNotifications.jsx';
-import { patientAdminRead, staffOverview } from './login-api.js';
 
 const DoctorAppointmentMetrics = lazy(async () => ({
   default: (await import('../doctor/appointments/Workspace.jsx'))
@@ -25,7 +26,7 @@ const adminQuick = [
   ['patients', 'viewPatients', FolderHeart],
   ['guardian-requests', 'reviewGuardians', ClipboardList],
   ['patients/duplicates', 'reviewDuplicates', FolderHeart],
-  ['doctors?action=add', 'addDoctor', Stethoscope],
+  ['doctors/invitations?action=add', 'addDoctor', Stethoscope],
   ['appointments', 'reviewAppointments', CalendarDays],
   ['users', 'reviewAccounts', ClipboardList],
   ['audit-logs', 'reviewAudit', FolderHeart],
@@ -55,90 +56,99 @@ export function StaffNotificationCenter() {
 
 export function LiveStaffDashboard({ admin, name, base, management }) {
   const { t } = useTranslation();
-  const [doctorCount, setDoctorCount] = useState();
-  const [patientCount, setPatientCount] = useState();
-  const [authorizedPatients, setAuthorizedPatients] = useState();
-  useEffect(() => {
-    if (!admin || !management) return;
-    let active = true;
-    patientAdminRead('/admin/patients/statistics').then(
-      (value) => {
-        if (active) setPatientCount(value.total);
-      },
-      () => {},
-    );
-    staffOverview().then(
-      (value) => {
-        if (active) setDoctorCount(value.activeDoctors);
-      },
-      () => {},
-    );
-    return () => {
-      active = false;
-    };
-  }, [admin, management]);
-  useEffect(() => {
-    if (admin) return;
-    let active = true;
-    patientAdminRead('/doctor/patients/statistics').then(
-      (value) => {
-        if (active) setAuthorizedPatients(value.total);
-      },
-      () => {},
-    );
-    return () => {
-      active = false;
-    };
-  }, [admin]);
+  const { c, date, error } = useAppointmentCopy();
+  const [revision, setRevision] = useState(0);
+  const read = { abortable: true };
+  const patients = useRead(base + '/patients/statistics', revision, read);
+  const doctors = useRead(admin ? '/staff/overview' : null, revision, read);
+  const appointments = useRead(
+    admin && management ? '/admin/appointments/stats' : null,
+    revision,
+    read,
+  );
   const copy = (key) => t('staffAuth.live.' + key);
-  const quick = admin ? adminQuick : doctorQuick;
+  const quick = admin
+    ? adminQuick.filter(
+        ([path]) =>
+          management ||
+          !['appointments', 'doctors/invitations?action=add'].includes(path),
+      )
+    : doctorQuick;
+  const count = (state, field) =>
+    state.error
+      ? copy('unavailable')
+      : (state.data?.[field] ?? t('ui.loading'));
   return (
     <div className="admin-stack">
-      <section className="rounded-lg border border-border bg-light-teal p-5 text-dark-teal sm:p-7">
-        <h2 className="text-card font-bold break-words">
-          {t('staffAuth.portal.welcome')} {name}
-        </h2>
-        <p className="mt-2">{copy(admin ? 'adminIntro' : 'doctorIntro')}</p>
-      </section>
-      {admin ? (
-        <>
-          <StatGrid
-            live
-            metrics={[patientCount, null, null, doctorCount, null, null]}
-          />
-          <div className="admin-charts-grid">
-            <SectionCard
-              title={copy('overview')}
-              description={copy('appointmentData')}
-            />
-            <SectionCard
-              title={copy('breakdown')}
-              description={copy('appointmentData')}
-            />
+      <section className="staff-overview">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-card font-bold break-words">
+              {t('staffAuth.portal.welcome')} {name}
+            </h2>
+            <p className="text-small text-muted">
+              {copy(admin ? 'adminIntro' : 'doctorIntro')}
+            </p>
           </div>
-          <SectionCard
-            title={copy('requests')}
-            description={copy('appointmentData')}
-          />
-        </>
-      ) : (
+          <Button onClick={() => setRevision((v) => v + 1)}>
+            {c('refresh')}
+          </Button>
+        </div>
+        <dl className="staff-totals">
+          <div>
+            <dt>
+              {admin ? copy('metrics.patients') : t('doctorRecords.total')}
+            </dt>
+            <dd>{count(patients, 'total')}</dd>
+          </div>
+          {admin && (
+            <div>
+              <dt>{copy('metrics.doctors')}</dt>
+              <dd>{count(doctors, 'activeDoctors')}</dd>
+            </div>
+          )}
+        </dl>
+      </section>
+      {admin && management && (
+        <SectionCard
+          title={c('overview')}
+          description={
+            appointments.data &&
+            c('todayScope', { date: date(appointments.data.date) })
+          }
+        >
+          {appointments.error ? (
+            <p role="alert">{error(appointments.error)}</p>
+          ) : !appointments.data ? (
+            <p role="status">{t('ui.loading')}</p>
+          ) : (
+            <div className="staff-queues">
+              {['pending', 'review', 'today'].map((key) => (
+                <Link
+                  key={key}
+                  to={
+                    base +
+                    '/appointments/' +
+                    (key === 'today'
+                      ? 'calendar?view=daily&date=' + appointments.data.date
+                      : key)
+                  }
+                >
+                  <span>{c('counts.' + key)}</span>
+                  <strong>{appointments.data[key]}</strong>
+                  <ArrowRight size={17} aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          )}
+        </SectionCard>
+      )}
+      {!admin && (
         <>
-          <SectionCard
-            title={t('doctorRecords.total')}
-            description={
-              authorizedPatients === undefined
-                ? copy('unavailable')
-                : String(authorizedPatients)
-            }
-          />
-          <ConsultationMetrics />
+          <ConsultationMetrics key={'consultations' + revision} />
           <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
-            <DoctorAppointmentMetrics />
+            <DoctorAppointmentMetrics key={'appointments' + revision} />
           </Suspense>
-          <SectionCard
-            title={copy('notes')}
-            description={copy('clinicalData')}
-          />
         </>
       )}
       <section className="admin-quick">

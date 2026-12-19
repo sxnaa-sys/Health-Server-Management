@@ -4,25 +4,17 @@ import { z } from 'zod';
 import { createAuditWriter } from '../audit.js';
 import { AuditLog, User } from '../models.js';
 import { hashPassword } from '../password.js';
-import {
-  adminUsername,
-  localAdminPassword,
-  newPassword,
-} from '../validation.js';
+import { administratorPassword, adminUsername } from '../validation.js';
 
-const administratorInput = (password) =>
-  z
-    .strictObject({
-      username: adminUsername,
-      password,
-      confirmation: z.string(),
-    })
-    .refine(({ password, confirmation }) => password === confirmation, {
-      path: ['confirmation'],
-    });
-
-export const bootstrapInput = administratorInput(newPassword);
-export const localBootstrapInput = administratorInput(localAdminPassword);
+export const bootstrapInput = z
+  .strictObject({
+    username: adminUsername,
+    password: administratorPassword,
+    confirmation: z.string(),
+  })
+  .refine(({ password, confirmation }) => password === confirmation, {
+    path: ['confirmation'],
+  });
 
 export class BootstrapUnavailable extends Error {}
 
@@ -36,10 +28,8 @@ export async function provisionFirstAdministrator(
   input,
   { localOnly = false, connection = mongoose.connection } = {},
 ) {
-  const { username, password } = (
-    localOnly ? localBootstrapInput : bootstrapInput
-  ).parse(input);
-  const passwordHash = await hashPassword(password, { localAdmin: localOnly });
+  const { username, password } = bootstrapInput.parse(input);
+  const passwordHash = await hashPassword(password);
   const guard = connection.db.collection('staff_bootstrap');
   const requestId = randomUUID();
   return connection.transaction(async (session) => {
@@ -71,27 +61,23 @@ export async function provisionFirstAdministrator(
 
 export async function recoverAdministratorPassword(
   input,
-  { allowLocalPassword = false, connection = mongoose.connection } = {},
+  { connection = mongoose.connection } = {},
 ) {
-  const { username, password } = (
-    allowLocalPassword ? localBootstrapInput : bootstrapInput
-  ).parse(input);
+  const { username, password } = bootstrapInput.parse(input);
   const filter = {
     username,
     role: 'ADMIN',
     status: { $in: ['ACTIVE', 'PENDING_SETUP'] },
   };
-  const current = await User.findOne(filter).select('+adminLocalOnly').lean();
+  const current = await User.findOne(filter).select('_id').lean();
   if (!current) throw new BootstrapUnavailable();
-  const localAdmin = allowLocalPassword && current.adminLocalOnly === true;
-  const passwordHash = await hashPassword(password, { localAdmin });
+  const passwordHash = await hashPassword(password);
   const requestId = randomUUID();
   return connection.transaction(async (session) => {
     const account = await User.findOneAndUpdate(
       {
         ...filter,
         _id: current._id,
-        ...(localAdmin && { adminLocalOnly: true }),
       },
       {
         $set: { passwordHash, passwordChangedAt: new Date() },

@@ -117,7 +117,14 @@ try {
   const first = await saveCatalogEntry(admin, S, {
     code: 'fixture_one',
     name: 'Synthetic One',
+    description: 'Synthetic original description',
   });
+  await saveCatalogEntry(
+    admin,
+    S,
+    { name: 'Synthetic One', status: 'ACTIVE' },
+    key(first),
+  );
   const second = await saveCatalogEntry(admin, S, {
     code: 'fixture_two',
     name: 'Synthetic Two',
@@ -248,6 +255,9 @@ try {
     'specialties',
   ]);
   await saveCatalogEntry(admin, S, { name: 'Synthetic Updated' }, key(first));
+  const updatedSpecialty = await getCatalogEntry(admin, S, key(first));
+  assert.equal(updatedSpecialty.status, 'ACTIVE');
+  assert.equal(updatedSpecialty.description, 'Synthetic original description');
   assert.equal(await publicDoctorProjection(doctorId), null);
   await setPublication(admin, D, doctorId, true);
   await updateBiography(doctor, doctorId, {

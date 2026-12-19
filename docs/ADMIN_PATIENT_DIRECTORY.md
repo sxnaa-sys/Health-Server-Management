@@ -33,4 +33,4 @@ Phase 4.3 requires explicit approval. Existing institutional policies for real g
 
 Firefox exercised the synthetic public adult and guardian enrollment forms through OTP activation and signed into the Patient workspace. In the Administrator workspace, Firefox verified live search by name and ID, a persisted demographic correction, activity history, archive and restore, and guardian approval through the detail page deep link. English and Filipino directory rendering and Administrator sign-out were verified. Directory layout checks ran at 320, 375, 390, 768, 1024, 1280, 1440 and 1920 CSS pixels. The mobile filter drawer moved focus inside and closed on Escape.
 
-[Desktop directory](screenshots/phase-4-2-patient-directory-desktop.png) · [Mobile directory](screenshots/phase-4-2-patient-directory-mobile.png)
+Patient directory browser captures are retained locally under `docs/screenshots/` and intentionally excluded from Git.

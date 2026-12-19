@@ -15,7 +15,6 @@ import {
 const invitationToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const invitationInput = z.strictObject({
   username: staffUsername,
-  currentPassword: loginPassword.optional(),
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
   middleName: z.string().trim().max(100).optional(),
@@ -32,10 +31,15 @@ export const invitationRevocation = z.strictObject({
   id: invitationId,
   currentPassword: loginPassword.optional(),
 });
+export const invitationRegeneration = z.strictObject({
+  id: invitationId,
+  version: z.number().int().min(0).max(3),
+});
+const maxRegenerations = 3;
 
 class Unavailable extends Error {}
 
-export function createInvitations({ env, clock, audit }) {
+export function createInvitations({ env, clock }) {
   const collection = () =>
     mongoose.connection.db.collection('staff_invitations');
   const digest = (value) =>
@@ -91,6 +95,7 @@ export function createInvitations({ env, clock, audit }) {
             expiresAt,
             createdAt: date(),
             createdBy: req.principal.userId,
+            regenerationCount: 0,
           },
           { session },
         );
@@ -110,14 +115,23 @@ export function createInvitations({ env, clock, audit }) {
         link: `${env.CLIENT_URL}/staff/setup#invite=${secret}`,
       };
     },
-    async list() {
-      return collection()
+    async list(req) {
+      const now = date();
+      await createAuditWriter({ clock })({
+        eventType: 'DOCTOR_INVITATIONS_VIEWED',
+        actorAccountId: req.principal.userId,
+        requestId: req.requestId,
+        outcome: 'SUCCESS',
+      });
+      const rows = await collection()
         .find(
           {},
           {
             projection: {
               status: 1,
+              createdAt: 1,
               expiresAt: 1,
+              regenerationCount: 1,
               'input.username': 1,
               'input.firstName': 1,
               'input.lastName': 1,
@@ -127,20 +141,126 @@ export function createInvitations({ env, clock, audit }) {
         .sort({ createdAt: -1 })
         .limit(50)
         .toArray();
+      return rows.map((row) => {
+        const status =
+          row.status === 'INVITED' && row.expiresAt <= now
+            ? 'EXPIRED'
+            : row.status;
+        const regenerationCount = row.regenerationCount ?? 0;
+        return {
+          ...row,
+          status,
+          regenerationCount,
+          canRegenerate:
+            ['INVITED', 'EXPIRED'].includes(status) &&
+            regenerationCount < maxRegenerations,
+        };
+      });
+    },
+    async regenerate(req, { id, version }) {
+      const secret = randomBytes(32).toString('base64url');
+      const nextDigest = digest(secret);
+      const now = date();
+      const expiresAt = new Date(
+        clock() + env.STAFF_INVITATION_HOURS * 3_600_000,
+      );
+      try {
+        return await mongoose.connection.transaction(async (session) => {
+          const current = await collection().findOne(
+            { _id: id },
+            {
+              session,
+              projection: {
+                status: 1,
+                digest: 1,
+                regenerationCount: 1,
+                input: 1,
+              },
+            },
+          );
+          const regenerationCount = current?.regenerationCount ?? 0;
+          if (
+            !current ||
+            !['INVITED', 'EXPIRED'].includes(current.status) ||
+            regenerationCount !== version ||
+            !current.digest
+          )
+            return { code: 'INVITATION_UNAVAILABLE' };
+          if (regenerationCount >= maxRegenerations)
+            return { code: 'INVITATION_REGENERATION_LIMIT' };
+          const duplicate = await User.exists({
+            username: current.input.username,
+          }).session(session);
+          if (duplicate) return { code: 'INVITATION_UNAVAILABLE' };
+          const changed = await collection().findOneAndUpdate(
+            {
+              _id: id,
+              digest: current.digest,
+              status: current.status,
+              ...(regenerationCount === 0
+                ? {
+                    $or: [
+                      { regenerationCount: 0 },
+                      { regenerationCount: { $exists: false } },
+                    ],
+                  }
+                : { regenerationCount }),
+            },
+            {
+              $set: {
+                digest: nextDigest,
+                status: 'INVITED',
+                expiresAt,
+                regeneratedAt: now,
+              },
+              $inc: { regenerationCount: 1 },
+            },
+            { session, returnDocument: 'after' },
+          );
+          if (!changed) return { code: 'INVITATION_UNAVAILABLE' };
+          await createAuditWriter({
+            append: (event) => AuditLog.create([event], { session }),
+            clock,
+          })({
+            eventType: 'DOCTOR_INVITATION_LINK_REGENERATED',
+            actorAccountId: req.principal.userId,
+            requestId: req.requestId,
+            outcome: 'SUCCESS',
+          });
+          return {
+            id,
+            expiresAt,
+            simulation: true,
+            link: `${env.CLIENT_URL}/staff/setup#invite=${secret}`,
+          };
+        });
+      } catch (error) {
+        if (error?.code === 11000) return { code: 'INVITATION_UNAVAILABLE' };
+        throw error;
+      }
     },
     async revoke(req, id) {
-      const match = await collection().updateOne(
-        { _id: id, status: 'INVITED', expiresAt: { $gt: date() } },
-        { $set: { status: 'REVOKED', revokedAt: date() } },
-      );
-      if (match.modifiedCount)
-        await audit({
+      return mongoose.connection.transaction(async (session) => {
+        const match = await collection().updateOne(
+          { _id: id, status: 'INVITED', expiresAt: { $gt: date() } },
+          {
+            $set: { status: 'REVOKED', revokedAt: date() },
+            $unset: { digest: 1 },
+          },
+          { session },
+        );
+        if (!match.modifiedCount) return false;
+        await createAuditWriter({
+          append: (event) => AuditLog.create([event], { session }),
+          clock,
+        })({
           eventType: 'DOCTOR_INVITATION_REVOKED',
           actorAccountId: req.principal.userId,
           requestId: req.requestId,
           outcome: 'SUCCESS',
         });
-      return match.modifiedCount === 1;
+        return true;
+      });
     },
     async accept(req, { token, password }) {
       if (!invitationToken.safeParse(token).success)

@@ -1,3 +1,4 @@
+import { inspectRoutes } from './route-review.browser.js';
 import { exerciseReporting } from './reporting.js';
 import { exerciseNotificationManagement } from './notification-management.js';
 import { exerciseAppointmentReminders } from './appointment-reminders.js';
@@ -52,6 +53,7 @@ import { installServiceAccessIndexes } from '../src/service-access/indexes.js';
 import {
   browserEnabled,
   browserOrigin,
+  captureUiReview,
   login,
   withRecordBrowser,
 } from './records.browser.js';
@@ -107,7 +109,7 @@ let now = Date.now();
 const clock = () => now;
 const first = shiftDay(manilaDate(new Date(now)), 1);
 const day = shiftDay(first, 2);
-const password = 'Synthetic appointment administration password';
+const password = 'ApptAdm8';
 const username = 'appointment.fixture';
 const marker = 'SYNTHETIC_PRIVATE_MANAGEMENT_NOTE';
 const adminPath = '/admin/appointments';
@@ -552,6 +554,14 @@ integration: try {
     now += 31_000;
     await withRecordBrowser(auth, async (browser) => {
       const page = await login(browser, username, password, code(), 'admin');
+      await inspectRoutes(page, '/admin', [
+        'dashboard',
+        'appointments',
+        'appointments/pending',
+        'appointments/review',
+        'appointments/calendar',
+        ['appointment-detail', adminPath + '/' + pending.appointmentId],
+      ]);
       await page
         .getByRole('navigation', { name: 'Staff navigation' })
         .getByRole('link', { name: 'Appointments', exact: true })
@@ -563,6 +573,7 @@ integration: try {
       await page
         .getByText('25 matching appointments', { exact: true })
         .waitFor();
+      await captureUiReview(page, 'administrator-appointments');
       await page.getByRole('button', { name: 'Next', exact: true }).click();
       await page.getByText('Page 2', { exact: true }).waitFor();
       await page
@@ -674,6 +685,10 @@ integration: try {
         undefined,
         'patient',
       );
+      await inspectRoutes(patientPage, '/patient', [
+        ['populated', '/patient/appointments'],
+        ['detail', patientPath + '/' + pending.appointmentId],
+      ]);
       await patientPage.goto(
         browserOrigin + patientPath + '/' + pending.appointmentId,
       );

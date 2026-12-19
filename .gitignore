@@ -22,6 +22,18 @@ patient-exports/
 database-exports/
 *.bson
 *.archive
+*.db
+*.sqlite
+*.sqlite3
+*.wt
+mongod.lock
+*.bak
+*.backup
+*.secret
+*.recovery
+recovery-keys/
+docs/screenshots/
+screenshots/
 
 # Local data, recovery material, and browser/test output
 .tmp/

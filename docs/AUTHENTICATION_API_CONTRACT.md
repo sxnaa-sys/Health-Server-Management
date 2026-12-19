@@ -47,11 +47,13 @@ The switch is LOGIN_ENABLED. Session writes require a matching CSRF header and a
 
 ## Phase 3.4 pilot
 
-The Phase 3.4 loopback pilot adds `GET /api/auth/mfa/status` and `POST /api/auth/mfa/{enrollment/start,enrollment/confirm,verify,recovery,recovery/regenerate}`. Administrator-only routes include `GET /api/auth/staff/{accounts,audit,invitations}`, `POST /api/auth/staff/accounts/{suspend,reactivate}`, and `POST /api/auth/staff/invitations` and its `/revoke` action. `POST /api/auth/staff/invitations/accept` requires the invitation token, chosen password and a session-bound CSRF token. See [Staff authentication](STAFF_AUTHENTICATION.md).
+The Phase 3.4 loopback pilot adds `GET /api/auth/mfa/status` and `POST /api/auth/mfa/{enrollment/start,enrollment/confirm,verify,recovery,recovery/regenerate}`. Administrator-only routes include `GET /api/auth/staff/{accounts,audit,invitations}`, `POST /api/auth/staff/accounts/{suspend,reactivate}`, and `POST /api/auth/staff/invitations`, `/regenerate`, and `/revoke`. Creating or regenerating an invitation requires Administrator MFA verified within the preceding five minutes; localhost password-only reauthentication is not accepted for those operations. The create and regenerate responses return the one-time link only to the authorized Administrator, while the list returns metadata only. `POST /api/auth/staff/invitations/accept` requires the invitation token, chosen password and a session-bound CSRF token. See [Doctor invitations](DOCTOR_INVITATIONS.md) and [Staff authentication](STAFF_AUTHENTICATION.md).
 
 ## Phase 3.5
 
 Recovery uses `GET /api/auth/recovery/status` and `POST /api/auth/recovery/{request,check,email-check,reset}`. Development delivery is exposed to the owning context only. Authenticated account security uses `GET /api/auth/security/{activity,sessions}`, `POST /api/auth/security/{password,sign-out-all,sessions/revoke,contact/request,contact/confirm}`, and staff `POST /api/auth/mfa/replace/{start,confirm}`. All writes require existing CSRF and origin controls.
+
+Registration, invitation acceptance, password changes, and resets require passwords of at least eight characters with a letter and a number. Patient and Doctor passwords also require an uppercase letter. The authenticated account role determines the rule for a signed-in password change. [Authentication security requirements](AUTH_SECURITY_REQUIREMENTS.md)
 
 ## Phase 3.6 guardian API
 

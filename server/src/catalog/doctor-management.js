@@ -32,6 +32,7 @@ import {
 } from './service.js';
 import {
   classification,
+  classificationUpdate,
   code,
   operationalStates,
   professional,
@@ -307,7 +308,7 @@ export function mountDoctorManagement(
     {
       resource: 'specialty',
       write: true,
-      body: z.strictObject({ version, details: classification }),
+      body: z.strictObject({ version, details: classificationUpdate }),
     },
   );
 }

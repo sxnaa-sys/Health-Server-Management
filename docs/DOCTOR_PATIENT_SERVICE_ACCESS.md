@@ -83,8 +83,8 @@ node scripts/check-catalog-indexes.mjs --dry-run
 For a separately approved synthetic application target, check the exact database name and approve additive index installation before using `--apply`. Review all four plans and resolve conflicts before installing. The command refuses mismatched targets and non-isolated environments. Run the dry-run again after any approved installation.
 
 ```bash
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --dry-run'
-bash -c 'set -a; source server/.env.staff-local && node scripts/check-catalog-indexes.mjs --apply manito_health_registration_dev'
+# Historical isolated-pilot command retired. Use MANITO_TEST_MONGO_PORT=27563 npm run test:integration for current test coverage.
+# Historical database/index installation command retired; do not run against current Atlas configuration.
 ```
 
 The automated suites used randomly named databases on a dedicated loopback replica set. Initialize a fresh equivalent locally, then start the staff development server and Vite in separate terminals for a manual pilot. The existing staff-local setup guides cover the required MFA and synthetic Guardian switches.
@@ -93,7 +93,7 @@ The automated suites used randomly named databases on a dedicated loopback repli
 test_dir=$(mktemp -d /tmp/manito55-mongo.XXXXXX)
 mongod --dbpath "$test_dir" --bind_ip 127.0.0.1 --port 27554 --replSet manitoTest
 mongosh --norc --host 127.0.0.1 --port 27554 --eval 'rs.initiate({_id:"manitoTest",members:[{_id:0,host:"127.0.0.1:27554"}]})'
-bash -c 'set -a; source server/.env.staff-local && npm run dev:server'
+# Historical staff-local startup command retired. Current local app startup is npm run dev.
 PORT=5000 npm run dev -w client -- --port 5174 --strictPort
 ```
 

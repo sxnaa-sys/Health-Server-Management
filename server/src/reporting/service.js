@@ -29,7 +29,7 @@ import {
   registrationReport,
   registrationReportVersion,
   registrationResult,
-  syntheticPlaces,
+  geographicCatalog,
   withheldDemographic,
 } from './patient-reports.js';
 
@@ -614,7 +614,7 @@ export function reportingService(env, clock = Date.now) {
             report === 'patient_municipality_distribution' ||
             report === 'patient_barangay_distribution' ||
             report === 'patient_demographic_data_quality'
-              ? await syntheticPlaces()
+              ? await geographicCatalog()
               : [];
           const plan = demographicPlan(
             report,

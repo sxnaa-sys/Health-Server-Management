@@ -16,6 +16,7 @@ import {
   biography,
   canVerify,
   classification,
+  classificationUpdate,
   code,
   formatCatalogId,
   operationalStates,
@@ -471,7 +472,7 @@ export function saveCatalogEntry(ctx, type, input, entryId) {
     const schema = service
       ? serviceInput
       : entryId
-        ? classification
+        ? classificationUpdate
         : classification.extend({ code });
     const data = schema.parse(input);
     if (service) {

@@ -1,3 +1,4 @@
+import { inspectRoutes } from './route-review.browser.js';
 import {
   verifyInboxCaptureFailure,
   verifyNotificationSecurity,
@@ -517,6 +518,11 @@ export async function exerciseNotificationManagement(f) {
         await administrator
           .getByRole('heading', { name: 'Reminder totals by Manila due date' })
           .waitFor();
+        await inspectRoutes(administrator, '/admin', [
+          'notifications',
+          'notifications/reminders',
+          ['notice', '/admin/notifications/' + pending.reference],
+        ]);
         await administrator.close();
 
         const page = await login(
@@ -563,6 +569,10 @@ export async function exerciseNotificationManagement(f) {
               globalThis.innerWidth,
           ),
         );
+        await inspectRoutes(page, '/patient', [
+          'notifications',
+          'settings/reminders',
+        ]);
         await page.close();
         const carer = await login(
           browser,

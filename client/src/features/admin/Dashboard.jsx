@@ -70,9 +70,9 @@ export function PreviewStates({ mode, changeMode }) {
   );
 }
 
-export function StatGrid({ metrics, loading, error, live = false }) {
+function StatGrid({ metrics, loading, error }) {
   const { t, i18n } = useTranslation();
-  const prefix = live ? 'staffAuth.live' : 'admin';
+  const prefix = 'admin';
   const number = new Intl.NumberFormat(interfaceLocale(i18n.resolvedLanguage));
   return (
     <section
@@ -97,16 +97,7 @@ export function StatGrid({ metrics, loading, error, live = false }) {
                 : number.format(metrics[index])}
             </strong>
           )}
-          <p>
-            {live
-              ? t(
-                  prefix +
-                    (metrics[index] == null
-                      ? '.unavailable'
-                      : '.activeDoctorNote'),
-                )
-              : t(`admin.metricNotes.${description}`)}
-          </p>
+          <p>{t(`admin.metricNotes.${description}`)}</p>
         </article>
       ))}
     </section>

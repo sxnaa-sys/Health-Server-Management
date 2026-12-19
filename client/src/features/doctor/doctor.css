@@ -68,6 +68,77 @@
   .doctor-filters > * {
     @apply min-w-0 max-w-full;
   }
+  .doctor-appointment-tabs {
+    @apply flex flex-wrap gap-2 border-b border-border pb-3;
+  }
+  .doctor-appointment-tab[aria-current='page'] {
+    @apply border-interactive bg-selected text-dark-teal underline underline-offset-4;
+  }
+  .doctor-appointment-filter-form {
+    @apply mb-5;
+  }
+  .doctor-appointment-filter-group {
+    @apply grid min-w-0 gap-3 rounded-md border border-border bg-background p-3 sm:p-4;
+  }
+  .doctor-appointment-filter-group legend {
+    @apply px-1 text-small font-bold text-main;
+  }
+  .doctor-appointment-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.875rem;
+  }
+  .doctor-appointment-filter-actions {
+    @apply border-t border-border pt-3;
+  }
+  .doctor-appointment-results {
+    @apply grid min-w-0 gap-3 border-t border-border pt-4;
+  }
+  .doctor-appointment-date-toolbar {
+    @apply mb-4 flex flex-wrap items-end gap-2 rounded-md border border-border bg-background p-3;
+  }
+  .doctor-appointment-days {
+    @apply grid gap-3;
+  }
+  .doctor-appointment-day {
+    @apply min-w-0 border-b border-border pb-3;
+  }
+  .doctor-appointment-day h3 {
+    @apply mb-2 font-semibold;
+  }
+  .doctor-appointment-day-empty {
+    @apply border-s-2 border-border ps-3;
+  }
+  .doctor-appointment-metrics {
+    @apply grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5;
+  }
+  .doctor-appointment-metrics > div {
+    @apply min-w-0 rounded-md border border-border bg-background p-3;
+  }
+  .doctor-appointment-metrics dd {
+    @apply mt-1 text-card font-bold tabular-nums text-dark-teal;
+  }
+  .doctor-appointment-facts {
+    @apply grid gap-0 sm:grid-cols-2;
+  }
+  .doctor-appointment-facts > div {
+    @apply min-w-0 border-b border-border py-3 sm:px-3;
+  }
+  .doctor-appointment-facts > div:nth-child(odd) {
+    @apply sm:border-e sm:border-border sm:ps-0;
+  }
+  .doctor-appointment-facts > div:nth-child(even) {
+    @apply sm:pe-0;
+  }
+  .doctor-appointment-facts dt {
+    @apply text-small font-semibold text-muted;
+  }
+  .doctor-appointment-facts dd {
+    @apply mt-1 break-words;
+  }
+  .doctor-appointment-pagination {
+    @apply mt-1;
+  }
   .doctor-facts {
     @apply grid gap-3 sm:grid-cols-2;
   }

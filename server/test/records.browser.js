@@ -1,18 +1,35 @@
+import { inspectView } from './route-review.browser.js';
+import { inspectRoutes } from './route-review.browser.js';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/app.js';
 
 export const browserEnabled = process.env.MANITO_RECORD_BROWSER === '1';
 export const browserOrigin = 'http://127.0.0.1:27347';
 
+export async function captureUiReview(page, name) {
+  const directory = process.env.MANITO_UI_REVIEW_DIR;
+  if (!directory) return;
+  await mkdir(directory, { recursive: true });
+  await page.screenshot({
+    path: join(directory, name + '.png'),
+    fullPage: true,
+  });
+}
+
 export async function withRecordBrowser(auth, workflow) {
   assert.equal(process.env.NODE_ENV, 'test');
   assert.equal(auth.origin, browserOrigin);
-  const server = createApp({ serveClient: true, auth }).listen(
-    27347,
-    '127.0.0.1',
-  );
+  const server = createApp({
+    serveClient: true,
+    auth,
+    // Long browser workflows intentionally make more calls than the production
+    // per-minute API budget; that limit is covered separately by app tests.
+    apiRequestLimit: 500,
+  }).listen(27347, '127.0.0.1');
   try {
     await once(server, 'listening');
     const browser = await chromium.launch();
@@ -50,6 +67,7 @@ export async function login(
     await button(page, 'Verify').click();
   }
   await page.waitForURL('**/' + role + '/dashboard');
+  await captureUiReview(page, role + '-dashboard');
   return page;
 }
 
@@ -63,6 +81,20 @@ export async function exerciseRecordBrowser(browser, fixture) {
     'admin',
   );
   await goto(admin, '/admin/patients/' + profile.patientId);
+  const patientPath = '/admin/patients/' + profile.patientId;
+  await inspectRoutes(admin, '/admin', [
+    'patients',
+    'patients/duplicates',
+    ['patient', patientPath],
+    ['patient-edit', patientPath + '/edit'],
+    'guardian-requests',
+    'record-corrections',
+    'users',
+    'audit-logs',
+    'settings',
+    'settings/security',
+    'profile',
+  ]);
   await text(admin, profile.patientId).first().waitFor();
   assert.equal(await text(admin, 'Synthetic corrected assessment').count(), 0);
   await admin.close();
@@ -82,12 +114,37 @@ export async function exerciseRecordBrowser(browser, fixture) {
     })
     .waitFor();
   const consultation = '/doctor/consultations/' + draft;
+  const recordPath = '/doctor/patients/' + profile.patientId;
+  await inspectRoutes(doctor, '/doctor', [
+    'patients',
+    ['patient', recordPath],
+    ...[
+      'overview',
+      'allergies',
+      'conditions',
+      'medications',
+      'vitals',
+      'history',
+    ].map((section) => ['patient-' + section, recordPath + '/' + section]),
+    'consultations',
+    [
+      'new-consultation',
+      '/doctor/consultations/new?patient=' + profile.patientId,
+    ],
+    ['edit', consultation + '/edit'],
+    'record-corrections',
+    'settings',
+    'settings/security',
+  ]);
   await goto(doctor, consultation + '/edit');
   await doctor.locator('[name=encounteredAt]').fill('2020-05-10T10:30');
   await doctor.locator('[name=concern]').fill('Synthetic browser concern');
   await doctor.locator('[name=assessment]').fill('Synthetic browser original');
   await button(doctor, 'Review consultation').click();
   await doctor.waitForURL('**' + consultation + '/review');
+  await inspectRoutes(doctor, '/doctor', [
+    ['review', consultation + '/review'],
+  ]);
   await doctor
     .getByRole('checkbox', { name: /I reviewed the patient/ })
     .check();
@@ -116,6 +173,18 @@ export async function exerciseRecordBrowser(browser, fixture) {
   await link(patient, 'Synthetic browser release').click();
   const firstRelease = patient.url();
   await text(patient, 'Synthetic patient-facing browser summary').waitFor();
+  await inspectRoutes(patient, '/patient', [
+    'records',
+    ...[
+      'personal',
+      'consultations',
+      'history',
+      'vitals',
+      'follow-up',
+      'corrections',
+    ].map((section) => 'records/' + section),
+    ['release', new URL(firstRelease).pathname],
+  ]);
   assert.equal(await text(patient, 'Synthetic browser original').count(), 0);
   await link(patient, 'Request a correction').click();
   await patient
@@ -135,6 +204,11 @@ export async function exerciseRecordBrowser(browser, fixture) {
   await link(doctor, 'Version history').click();
   await text(doctor, 'Synthetic browser original').waitFor();
   await text(doctor, 'Synthetic browser amendment').waitFor();
+  await inspectRoutes(doctor, '/doctor', [
+    ['consultation', consultation],
+    ['amend', consultation + '/amend'],
+    ['versions', consultation + '/amendments'],
+  ]);
   await goto(doctor, consultation);
   await doctor
     .getByLabel('Summary title', { exact: true })
@@ -240,6 +314,23 @@ export async function exerciseAdultEnrollmentBrowser(
   const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
   page.setDefaultTimeout(10_000);
   await goto(page, '/register');
+  await inspectRoutes(
+    page,
+    '',
+    [
+      'login',
+      'register',
+      'verify-account',
+      'forgot-password',
+      'reset-password',
+      'staff/setup',
+      'privacy',
+      'terms',
+      ['landing', '/'],
+      ['not-found', '/missing-page'],
+    ],
+    { anonymous: true },
+  );
   await page.getByText(/use Child Appointments to register a child/).waitFor();
   assert.equal(
     await page.getByRole('radio', { name: /Register for a minor/ }).count(),
@@ -251,9 +342,10 @@ export async function exerciseAdultEnrollmentBrowser(
   await page.locator('#auth-patientbirth').fill('1990-04-21');
   await button(page, 'Continue').click();
   await page.locator('#auth-phone').fill(mobile);
-  await page.locator('#auth-homeprovince').selectOption('fixture-province-a');
-  await page.locator('#auth-homemunicipality').selectOption('fixture-town-a');
-  await page.locator('#auth-homebarangay').selectOption('fixture-village-a');
+  await page.locator('#auth-homeregion').selectOption('0500000000');
+  await page.locator('#auth-homeprovince').selectOption('0500500000');
+  await page.locator('#auth-homemunicipality').selectOption('0500511000');
+  await page.locator('#auth-homebarangay').selectOption('0500511001');
   await button(page, 'Continue').click();
   await page.locator('#auth-password').fill(password);
   await page.locator('#auth-confirmation').fill(password);
@@ -262,6 +354,7 @@ export async function exerciseAdultEnrollmentBrowser(
   await page.getByRole('checkbox', { name: /agree to the Terms/ }).check();
   await button(page, 'Continue to verification').click();
   await page.waitForURL('**/verify-account');
+  await inspectView(page, 'verification-challenge');
   const draft = await page.request.get(
     browserOrigin + '/api/auth/registration',
   );

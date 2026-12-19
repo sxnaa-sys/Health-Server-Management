@@ -11,7 +11,7 @@ function account(identifier, displayName) {
   return {
     identifier,
     displayName,
-    password: 'Synthetic-' + randomBytes(19).toString('base64url') + '!',
+    password: 'Synthetic-1-' + randomBytes(19).toString('base64url') + '!',
   };
 }
 

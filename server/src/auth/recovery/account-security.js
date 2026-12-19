@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { ROLES } from '@manito/shared';
 import { z } from 'zod';
 import { sendError } from '../../middleware/errors.js';
 import { validateRequest } from '../../validators/request.js';
@@ -11,7 +12,11 @@ import {
   destroySession,
   sessionCollection,
 } from '../session.js';
-import { loginPassword, newPassword } from '../validation.js';
+import {
+  administratorPassword,
+  loginPassword,
+  newPassword,
+} from '../validation.js';
 import { mfaCodeBody } from '../staff/flow.js';
 
 const empty = z.strictObject({});
@@ -21,6 +26,17 @@ const reauthentication = z.strictObject({
   confirmed: z.literal(true),
 });
 const changeBody = reauthentication.extend({ newPassword });
+const changeAdminBody = reauthentication.extend({
+  newPassword: administratorPassword,
+});
+const validateChange = validateRequest('body', changeBody);
+const validateAdminChange = validateRequest('body', changeAdminBody);
+const validatePasswordChange = (req, res, next) =>
+  (req.principal.role === ROLES.ADMIN ? validateAdminChange : validateChange)(
+    req,
+    res,
+    next,
+  );
 
 const revokeBody = z.strictObject({
   reference: z.uuid(),
@@ -154,10 +170,9 @@ export function mountAccountSecurity(
       path,
       ...authenticated,
       validateRequest('query', empty),
-      validateRequest(
-        'body',
-        event === 'PASSWORD_CHANGED' ? changeBody : reauthentication,
-      ),
+      event === 'PASSWORD_CHANGED'
+        ? validatePasswordChange
+        : validateRequest('body', reauthentication),
       limits.middleware('accountSecurity'),
       async (req, res) => {
         const accountId = req.principal.userId;

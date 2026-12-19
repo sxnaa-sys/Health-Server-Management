@@ -2,37 +2,36 @@
 
 ## Connection and environment
 
-The completed cutover uses Atlas project `Project 0`, cluster `ManitoHealth`, and database `manito_health_defense`. The repository pins the Atlas SRV host `manitohealth.roslmia.mongodb.net` and replica set `atlas-1219xm-shard-0`. The application requires a separate credential with exactly the `readWrite` role on the defense database. The operator credential stays out of the application process.
+The completed cutover uses Atlas project `Project 0`, cluster `ManitoHealth`, and database `manito_health`. The repository pins the Atlas SRV host `manitohealth.roslmia.mongodb.net` and replica set `atlas-1219xm-shard-0`. The application user has exactly the `readWrite` role on `manito_health`. No permanent operator credential is configured.
 
-The defense profile binds the frontend and API to loopback. It requires explicit activation, development mode, scoped Atlas credentials, validated TLS, and a simulation-only provider configuration. The API verifies the exact target and all required indexes before listening. A connectivity, topology, role, or index failure stops defense startup. The readiness route repeats these checks while the server is running. The bilingual banner identifies the frontend as a synthetic demonstration. Application-wide MFA, authorization, appointment policy, clinical controls, and local test guards still apply.
+> **Historical runbook:** This file preserves prior defense rehearsal steps and verification evidence, including the former `manito_health_defense` database. That database and the legacy database users have since been retired. Current operations use only `manito_health` and `manito_health_app`; do not follow historical commands or create a duplicate Administrator. `server/.env` is the active environment configuration.
+
+The local application binds the frontend and API to loopback. Startup requires development mode, the scoped Atlas application credential, validated TLS, and simulation-only provider configuration. It verifies the exact target and all required indexes before listening. A connectivity, topology, role, or index failure stops startup. The readiness route repeats these checks while the server is running. The bilingual banner identifies the frontend as a synthetic demonstration. Application-wide MFA, authorization, appointment policy, clinical controls, and local test guards still apply.
 
 ## Atlas organizer steps
 
-1. Select the existing project and the cluster matching `manitohealth.roslmia.mongodb.net` in Atlas. Record the non-secret project name or ID and confirm the target database is `manito_health_defense`.
-2. In **Database & Network Access → Database Users**, create a password-authenticated database user. Under **Specific Privileges**, assign `readWrite` on `manito_health_defense` and restrict access to the intended cluster. Remove any broader built-in privilege from this account. [MongoDB Atlas database users](https://www.mongodb.com/docs/atlas/security-add-mongodb-users/)
+1. Select the existing project and the cluster matching `manitohealth.roslmia.mongodb.net` in Atlas. Confirm the target database is `manito_health`.
+2. The application user is `manito_health_app`, with `readWrite` scoped to `manito_health`. Do not grant cluster-wide administrative privileges to the application user. [MongoDB Atlas database users](https://www.mongodb.com/docs/atlas/security/add-mongodb-users/)
 3. Under **IP Access List**, keep only authorized defense-machine or network egress entries relevant to the cluster. [MongoDB Atlas IP access list](https://www.mongodb.com/docs/atlas/security/ip-access-list/)
-4. Use **Connect → Drivers** to obtain the new application user's SRV URI. Put it in the ignored `server/.env.defense` file as `MONGODB_URI`. Keep TLS enabled. The file should be readable only by its owner. Use the application keys already generated locally or generate new independent 32-byte base64url keys for each blank secret in the example.
-5. Place the separately authorized operator SRV URI in an owner-readable, ignored `server/.env.defense-operator` file as `MONGODB_URI`. An existing authorized Atlas administrator can serve as this operator. Keep operator credentials in this file only. Use a URI with no database path or with `/manito_health_defense`, and use `authSource=admin` if the driver URI requires it.
+4. Use **Connect → Drivers** to obtain the new application user's SRV URI. Put it in the ignored `server/.env` file as `MONGODB_URI`. Keep TLS enabled. The file should be readable only by its owner. Use the application keys already generated locally or generate new independent 32-byte base64url keys for each blank secret in the example.
+5. Do not keep an operator credential in application configuration. For an explicitly approved maintenance action, create a temporary least-privilege user with only the required role on `manito_health`, then pass its URI through `MANITO_INDEX_OPERATOR_URI` to the maintenance process using a protected, ephemeral secret source. The index tool requires this variable explicitly and does not read it from `server/.env`. Retire the temporary user after the maintenance and access review.
 
 ## Approved index procedure and startup
 
 The required inventory has 95 definitions. It includes the 93 from the initial assessment and two publication-reference definitions declared outside the models for `doctors.directoryRef` and `healthcare_services.directoryRef`. Both are unique partial indexes for string values. The installer checks the exact Atlas target, existing definitions, and an empty database before creating any missing definitions. Verification checks names, ordered keys, uniqueness, partial filters, TTL, collation, and other relevant options.
 
-To start the existing defense environment, configure `server/.env.defense` from the template and run `npm run dev:defense` from the repository root. Startup verifies the installed indexes using the application credential. The frontend listens at `http://127.0.0.1:5174/` and the API at `http://127.0.0.1:5001/` with the example defaults. Check `http://127.0.0.1:5174/api/ready` through the proxy before starting a rehearsal.
+Configure the single `server/.env` file and run `npm run dev` from the repository root. Startup verifies the installed indexes using the application credential. The frontend listens at `http://127.0.0.1:5174/` and the API at `http://127.0.0.1:5001/`. Check `http://127.0.0.1:5174/api/ready` through the proxy.
 
-For an explicitly approved first-time setup of an empty pinned target, use the separate operator and run:
+The `manito_health` database is initialized. For future explicitly approved index maintenance, supply a temporary least-privilege credential through `MANITO_INDEX_OPERATOR_URI`; do not store it in the application environment. Inspect before any authorized maintenance:
 
 ```bash
 npm run defense:indexes -- inspect
-npm run defense:indexes -- install
-npm run defense:indexes -- inspect
-npm run defense:admin
-npm run dev:defense
+npm run dev
 ```
 
-Use `npm run defense:admin` once for the fictional first Administrator. It reads the password interactively without echo and creates a pending MFA setup. Complete MFA in the portal and keep credentials and authenticator details private.
+Use `npm run defense:admin` once for the fictional first Administrator. Enter a password of at least eight characters with at least one letter and one number, then enter it again to confirm. Lowercase letters are sufficient. The terminal hides what you type. The account starts in pending MFA setup and requires TOTP enrollment in the portal. Keep credentials and authenticator details private.
 
-Keep test terminals independent of the defense configuration. The guarded integration runner rejects an active defense profile and removes database URI and database-name environment variables from its test subprocesses. Provision a separate disposable local `manitoTest` replica set and use its explicit `MANITO_TEST_MONGO_PORT` for the integration and Chromium suites.
+Keep test terminals independent of the application configuration. The guarded integration runner removes database URI and database-name variables from its test subprocesses and verifies the dedicated loopback `manitoTest` replica set. Set `MANITO_TEST_MONGO_PORT` for the integration and Chromium suites.
 
 ## Synthetic fixture preparation and rehearsal
 
@@ -60,7 +59,7 @@ Repeat the adult and child booking views and the dashboard on desktop and mobile
 
 ## Backup, rollback, and old local database
 
-Before connected changes, identify an available Atlas recovery point or encrypted logical backup and the operator responsible for restoration. If cutover fails, stop defense writes, preserve the new data for inspection, and use the previous runtime explicitly if needed. Verify restored data in a separate approved target before any restore to an active database. Preserve the existing `manito_health_registration_dev` Atlas database throughout. [MongoDB Atlas backup and restore](https://www.mongodb.com/docs/atlas/backup-restore-cluster/)
+Before connected changes, identify an available Atlas recovery point or encrypted logical backup and the operator responsible for restoration. If cutover fails, stop defense writes, preserve the new data for inspection, and use the previous runtime explicitly if needed. Verify restored data in a separate approved target before any restore to an active database. The legacy demonstration databases have been retired after encrypted backup and isolated restore verification. [MongoDB Atlas backup and restore](https://www.mongodb.com/docs/atlas/backup-restore-cluster/)
 
 Only after the connected rehearsal and restart pass, recheck the old local application database at its exact loopback address and replica set. Confirm its contents have not materially changed, that it is a separate application namespace from the test replica set, and that it contains no important records. Stop the old application connection and save and verify a recoverable backup. Then remove only that specifically approved obsolete namespace. Retain MongoDB, the disposable test infrastructure, and the backup. Recheck that every defense request reaches Atlas.
 
@@ -95,4 +94,4 @@ The rehearsal created three fictional login accounts, an independent child profi
 
 The old local application services were stopped. A cold archive of the retired loopback instance was saved in private local storage. A separately launched loopback restore matched all 11 collection definitions and document digests in the manifest. The backup SHA-256 was checked before removal. The old `manito_health_registration_dev` namespace on loopback replica set `manitoOpen` was then removed and its absence verified. The disposable `manitoTest` replica set remains separate.
 
-For rollback after local retirement, verify the checksum, extract the archive into a new private directory, and verify the restored data on a separate loopback port before changing any application configuration. The Atlas defense app remains reachable at `http://127.0.0.1:5174/`, with `/api/ready` reporting readiness. For a fresh VS Code session, use `npm run dev:defense`. When the desktop-session service is already active, open the existing URL. No public deployment or real SMS delivery took place.
+For rollback after local retirement, verify the checksum, extract the archive into a new private directory, and verify the restored data on a separate loopback port before changing any application configuration. The Atlas defense app remains reachable at `http://127.0.0.1:5174/`, with `/api/ready` reporting readiness. For a fresh VS Code session, use `npm run dev`. When the desktop-session service is already active, open the existing URL. No public deployment or real SMS delivery took place.

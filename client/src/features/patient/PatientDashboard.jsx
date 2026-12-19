@@ -8,6 +8,14 @@ import {
   MessageSquare,
   UsersRound,
 } from 'lucide-react';
+import { useState } from 'react';
+import {
+  DataState,
+  useBookingRead,
+  useBookingCopy,
+  root,
+} from './appointments/Shared.jsx';
+import { formatOperationalDate } from '../../utils/date-time.js';
 import { Link } from 'react-router';
 import { Card, SectionCard } from '../../components/Card.jsx';
 
@@ -18,7 +26,53 @@ const shortcuts = [
   ['notifications', Bell],
 ];
 
-export function PatientDashboard({ name, base, p }) {
+function ActiveVisits({ profile }) {
+  const [revision, retry] = useState(0);
+  const { copy, language } = useBookingCopy();
+  const state = useBookingRead(
+    root +
+      '?' +
+      new URLSearchParams({ patientId: profile.id, group: 'active', page: 1 }),
+    revision,
+  );
+  return (
+    <DataState state={state} reload={() => retry((value) => value + 1)}>
+      {({ rows }) =>
+        rows.length ? (
+          <ul className="mb-3 divide-y divide-border">
+            {rows.slice(0, 3).map((row) => (
+              <li key={row.appointmentId}>
+                <Link
+                  className="flex flex-wrap items-center justify-between gap-2 py-3 hover:underline"
+                  to={root + '/' + row.appointmentId}
+                >
+                  <span className="min-w-0 break-words">
+                    <strong>{row.service.name}</strong>
+                    <time
+                      className="block text-small text-muted"
+                      dateTime={(row.scheduled ?? row.requested).start}
+                    >
+                      {formatOperationalDate(
+                        new Date((row.scheduled ?? row.requested).start),
+                        language,
+                      )}
+                    </time>
+                  </span>
+                  <span className="font-semibold text-small text-interactive">
+                    {copy('status.' + row.status)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mb-3">{copy('emptyActiveTitle')}</p>
+        )
+      }
+    </DataState>
+  );
+}
+export function PatientDashboard({ name, base, p, profile, profileStatus }) {
   return (
     <>
       <section
@@ -31,27 +85,33 @@ export function PatientDashboard({ name, base, p }) {
           </h1>
           <p className="mt-2 text-dark-teal">{p('welcomeHelp')}</p>
         </div>
-        <div className="patient-welcome-action">
-          <Link
-            className="action"
-            data-variant="primary"
-            to={base + '/appointments/new'}
-          >
-            <CalendarPlus size={20} aria-hidden="true" />
-            {p('book')}
-          </Link>
-          <p className="text-small text-dark-teal">{p('bookingStatus')}</p>
-        </div>
+        {profile && (
+          <div className="patient-welcome-action">
+            <Link
+              className="action"
+              data-variant="primary"
+              to={base + '/appointments/new'}
+            >
+              <CalendarPlus size={20} aria-hidden="true" />
+              {p('book')}
+            </Link>
+            <p className="text-small text-dark-teal">{p('bookingStatus')}</p>
+          </div>
+        )}
       </section>
 
-      <SectionCard title={p('upcoming')} description={p('upcomingStatus')}>
+      <SectionCard
+        title={p('upcoming')}
+        description={profile && p('upcomingStatus')}
+      >
+        {profileStatus ?? <ActiveVisits profile={profile} />}
         <Link
           className="action"
           data-variant="outline"
-          to={base + '/appointments'}
+          to={base + (profile ? '/appointments' : '/child-appointments')}
         >
           <CalendarDays size={18} aria-hidden="true" />
-          {p('viewAppointments')}
+          {p(profile ? 'viewAppointments' : 'nav.child-appointments')}
         </Link>
       </SectionCard>
 

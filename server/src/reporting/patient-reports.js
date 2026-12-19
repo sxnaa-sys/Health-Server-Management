@@ -124,11 +124,11 @@ export function publicPatientReports() {
   ];
 }
 
-export const syntheticPlaces = async () =>
+export const geographicCatalog = async () =>
   catalogSchema.parse(
     JSON.parse(
       await readFile(
-        new URL('../auth/registration/simulation-places.json', import.meta.url),
+        new URL('../reference-data/psgc-2026-10-12.json', import.meta.url),
         'utf8',
       ),
     ),
@@ -239,37 +239,54 @@ function birthStages(referenceDate) {
 }
 
 function geography(catalog) {
-  const places = catalog.flatMap(({ id: province, cities }) =>
-    cities.flatMap(({ id: municipality, barangays }) =>
-      barangays.map(({ id: barangay }) => ({
-        province,
-        municipality,
-        barangay,
+  const locations = catalog.regions.flatMap((region) => [
+    ...region.localities.map((row) => ({ ...row, region: region.code })),
+    ...region.provinces.flatMap((province) =>
+      province.localities.map((row) => ({
+        ...row,
+        region: region.code,
+        province: province.code,
       })),
     ),
+    ...region.specialAreas.flatMap((area) =>
+      area.localities.map((row) => ({
+        ...row,
+        region: region.code,
+        specialArea: area.code,
+      })),
+    ),
+  ]);
+  const places = locations.flatMap((locality) =>
+    [
+      ...locality.barangays,
+      ...locality.submunicipalities.flatMap((group) => group.barangays),
+    ].map((barangay) => ({
+      region: locality.region,
+      province: locality.province,
+      municipality: locality.code,
+      barangay: barangay.code,
+      barangayName: barangay.name,
+    })),
   );
-  const match = ({ province, municipality, barangay }) => ({
+  const match = ({ region, province, municipality, barangay }) => ({
     $and: [
-      eq('$address.province', province),
+      eq('$address.region', region),
+      province
+        ? eq('$address.province', province)
+        : missing('$address.province'),
       eq('$address.municipality', municipality),
       eq('$address.barangay', barangay),
     ],
   });
   return {
-    municipalities: catalog.flatMap(({ cities }) =>
-      cities.map(({ id, label }) => ({
-        key: id,
-        labelKey: 'authDevelopment.' + label,
-      })),
-    ),
-    barangays: catalog.flatMap(({ cities }) =>
-      cities.flatMap(({ barangays }) =>
-        barangays.map(({ id, label }) => ({
-          key: id,
-          labelKey: 'authDevelopment.' + label,
-        })),
-      ),
-    ),
+    municipalities: locations.map(({ code, name }) => ({
+      key: code,
+      label: label(name, name),
+    })),
+    barangays: places.map(({ barangay, barangayName }) => ({
+      key: barangay,
+      label: label(barangayName, barangayName),
+    })),
     municipality: choose(
       places.map((place) => [match(place), place.municipality]),
       unknown,
@@ -354,7 +371,7 @@ export function demographicPlan(reportId, referenceDate, catalog, limit) {
         $and: [
           eq({ $type: '$address' }, 'object'),
           {
-            $or: ['province', 'municipality', 'barangay'].map((key) =>
+            $or: ['region', 'province', 'municipality', 'barangay'].map((key) =>
               missing('$address.' + key),
             ),
           },

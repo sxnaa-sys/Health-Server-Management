@@ -20,6 +20,7 @@ export function createApp({
   logger = defaultLogger,
   auth,
   trustProxy,
+  apiRequestLimit = 120,
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -56,7 +57,7 @@ export function createApp({
     '/api',
     rateLimit({
       windowMs: 60_000,
-      limit: 120,
+      limit: apiRequestLimit,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       handler: (_req, res) =>

@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { passwordChecks, ROLES } from '@manito/shared';
 import { useTranslation } from 'react-i18next';
 import {
   PasswordInput,
   PasswordRequirements,
   TextInput,
 } from '../../components/forms/Fields.jsx';
-import { passwordLength, passwordPolicy } from './validation.js';
+import { passwordPolicy } from './validation.js';
 
 export function useFieldFeedback(errors) {
   const [touched, setTouched] = useState({});
@@ -53,6 +54,28 @@ export function LoginIdentifierInput({ allowUsername = false, ...props }) {
   );
 }
 
+export function NewPasswordRequirements({ value = '', role }) {
+  const { t } = useTranslation();
+  const checks = passwordChecks(value, role);
+  const requirements = [
+    {
+      id: 'length',
+      label: t('auth.passwordRule', passwordPolicy),
+      met: value ? checks.passwordMin : undefined,
+    },
+    ...[
+      'passwordLetter',
+      'passwordNumber',
+      ...(role === ROLES.ADMIN ? [] : ['passwordUppercase']),
+    ].map((id) => ({
+      id,
+      label: t(`auth.error.${id}`),
+      met: value ? checks[id] : undefined,
+    })),
+  ];
+  return <PasswordRequirements requirements={requirements} />;
+}
+
 export function AccountSecurityForm({ values, change, feedback }) {
   const { t } = useTranslation();
   return (
@@ -65,19 +88,7 @@ export function AccountSecurityForm({ values, change, feedback }) {
         value={values.password}
         onChange={(event) => change('password', event.target.value)}
       />
-      <PasswordRequirements
-        requirements={[
-          {
-            id: 'length',
-            label: t('auth.passwordRule', passwordPolicy),
-            met: values.password
-              ? passwordLength(values.password) >= passwordPolicy.min &&
-                passwordLength(values.password) <= passwordPolicy.max
-              : undefined,
-          },
-          { id: 'phrase', label: t('auth.passphrase') },
-        ]}
-      />
+      <NewPasswordRequirements value={values.password} />
       <PasswordInput
         {...feedback.attrs('confirmation')}
         label={t('auth.confirmPassword')}

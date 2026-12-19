@@ -25,6 +25,7 @@ import {
 } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { Button } from '../../components/Button.jsx';
 import { SectionCard } from '../../components/Card.jsx';
 import { SecurityNotifications } from '../auth/SecurityNotifications.jsx';
 import { AccountSecurity } from '../auth/AccountSecurity.jsx';
@@ -82,13 +83,21 @@ export default function PatientPortal() {
     countRevision,
     60_000,
   );
-  const noticeSettings = useNotificationRead(preferencesRoot);
+  const [preferencesRevision, setPreferencesRevision] = useState(0);
+  const noticeSettings = useNotificationRead(
+    preferencesRoot,
+    preferencesRevision,
+  );
+  const reloadPreferences = useCallback(
+    () => setPreferencesRevision((value) => value + 1),
+    [],
+  );
   const supportedLanguage = i18n.resolvedLanguage === 'fil' ? 'fil' : 'en';
-  const lastSynced = useRef(null);
+
   useEffect(() => {
     if (!noticeSettings.data) return;
-    const prior = lastSynced.current ?? noticeSettings.data.applicationLanguage;
-    if (prior === supportedLanguage) return;
+    const prior = noticeSettings.data.applicationLanguage;
+    if (!prior || prior === supportedLanguage) return;
     const controller = new AbortController();
     patientAdminWrite(
       preferencesRoot + '/display-language',
@@ -97,11 +106,11 @@ export default function PatientPortal() {
       controller.signal,
     )
       .then(() => {
-        if (!controller.signal.aborted) lastSynced.current = supportedLanguage;
+        if (!controller.signal.aborted) reloadPreferences();
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [noticeSettings.data, supportedLanguage]);
+  }, [noticeSettings.data, supportedLanguage, reloadPreferences]);
   useEffect(() => {
     main.current?.focus({ preventScroll: true });
     if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
@@ -139,6 +148,16 @@ export default function PatientPortal() {
   const dashboard = route === 'dashboard';
   const contactLink =
     route === 'settings' && new URLSearchParams(hash.slice(1)).has('token');
+  const profileStatus = own.error ? (
+    <div role="alert" className="mh-stack">
+      <p>{p('profileFailure')}</p>
+      <Button onClick={refresh}>{t('patientBooking.retry')}</Button>
+    </div>
+  ) : !own.data ? (
+    <p role="status">{t('ui.loading')}</p>
+  ) : !profile ? (
+    <p role="status">{p('noPersonalProfile')}</p>
+  ) : null;
   return (
     <div className="patient-layout">
       <a href="#patient-main" className="skip-link">
@@ -162,9 +181,7 @@ export default function PatientPortal() {
         {!dashboard && <h1 className="text-page font-bold">{title}</h1>}
         {appointmentRoute ? (
           <Suspense fallback={<p role="status">{t('ui.loading')}</p>}>
-            {own.data?.length === 0 ? (
-              <p role="status">{p('noPersonalProfile')}</p>
-            ) : (
+            {profileStatus ?? (
               <AppointmentPages
                 key={appointmentKey}
                 {...{ context, route, profile }}
@@ -196,22 +213,31 @@ export default function PatientPortal() {
           </>
         ) : dashboard ? (
           <>
-            <PatientDashboard name={user.displayName} {...{ base, p }} />
+            <PatientDashboard
+              name={user.displayName}
+              {...{ base, p, profile, profileStatus }}
+            />
             <RecentHealthRecords key={profile?.id} profileId={profile?.id} />
           </>
         ) : route === 'notifications' ? (
-          <AccountUpdates profile={profile} onCountChange={countChanged} />
+          <AccountUpdates
+            {...{ profile, profileStatus }}
+            onCountChange={countChanged}
+          />
         ) : route === 'profile' ? (
           <SectionCard title={user.displayName}>
             <p>{p('roleLabel')}</p>
-            {own.data?.length === 0 && <p>{p('noPersonalProfile')}</p>}
+            {profileStatus}
             {user.maskedMobile && (
               <p>{p('mobileLabel', { mobile: user.maskedMobile })}</p>
             )}
             <p>{p(user.emailVerified ? 'emailVerified' : 'emailUnverified')}</p>
           </SectionCard>
         ) : route === 'settings/reminders' ? (
-          <NotificationPreferences />
+          <NotificationPreferences
+            state={noticeSettings}
+            refresh={reloadPreferences}
+          />
         ) : route === 'settings/security' ? (
           <AccountSecurity heading={false} />
         ) : route === 'settings' ? (
@@ -245,9 +271,11 @@ function RecordsRoute({ route, initialProfileId, summaryQuery }) {
   return <HealthRecords {...{ route, selection, summaryQuery }} />;
 }
 
-function AccountUpdates({ profile, onCountChange }) {
-  const appointments = useHealthData('/patient/child-appointments');
-  const records = useHealthData('/patient/records/profiles');
+function AccountUpdates({ profile, profileStatus, onCountChange }) {
+  const { t } = useTranslation();
+  const [revision, retry] = useState(0);
+  const appointments = useHealthData('/patient/child-appointments', revision);
+  const records = useHealthData('/patient/records/profiles', revision);
   const children =
     appointments.data?.profiles.filter((child) =>
       child.approvedScopes.includes('VIEW_APPOINTMENTS'),
@@ -256,6 +284,15 @@ function AccountUpdates({ profile, onCountChange }) {
     records.data?.filter((child) => child.kind !== 'own') ?? [];
   return (
     <>
+      {profileStatus}
+      {(appointments.error || records.error) && (
+        <div role="alert" className="mh-stack">
+          <p>{t('patientLive.inboxFailure')}</p>
+          <Button onClick={() => retry((value) => value + 1)}>
+            {t('patientBooking.retry')}
+          </Button>
+        </div>
+      )}
       {[profile, ...children].filter(Boolean).map((recipient) => (
         <AppointmentInbox
           key={recipient.id}
